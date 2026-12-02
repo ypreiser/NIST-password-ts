@@ -6,6 +6,8 @@
   "module": "dist/index.js",
   "scripts": {
     "test": "vitest --coverage",
+    "test:ci": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
     "testui": "vitest --coverage --ui",
     "build": "tsup src",
     "lint": "eslint .",
