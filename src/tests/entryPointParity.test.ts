@@ -64,6 +64,39 @@ describe.each(entryPoints)("%s", (_name, validate) => {
     });
   });
 
+  describe("non-string input", () => {
+    const nonStrings: Array<[string, unknown]> = [
+      ["null", null],
+      ["undefined", undefined],
+      ["a number", 123456789012345],
+      ["an object", { length: 20 }],
+      ["an array", ["a", "long", "enough", "passphrase"]],
+    ];
+
+    it.each(nonStrings)("should return an invalid result instead of throwing (%s)", async (_label, input) => {
+      const result = await validate(input as string);
+      expect(result).toEqual({ isValid: false, errors: ["Password must be a string."] });
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it.each(nonStrings)("should do so with a blocklist and an error limit configured (%s)", async (_label, input) => {
+      const result = await validate(input as string, {
+        blocklist: ["password"],
+        minLength: 8,
+        errorLimit: 5,
+      });
+      expect(result).toEqual({ isValid: false, errors: ["Password must be a string."] });
+    });
+
+    it("should also report invalid options", async () => {
+      const result = await validate(null as unknown as string, { matchingSensitivity: 5 });
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Password must be a string.", "Matching sensitivity must be between 0 and 1."],
+      });
+    });
+  });
+
   describe("invalid errorLimit", () => {
     const invalidLimits: Array<[string, unknown, string]> = [
       ["NaN", NaN, "Error limit must be a number."],
@@ -145,10 +178,34 @@ describe.each(entryPoints)("%s", (_name, validate) => {
   });
 
   describe("hibpTimeoutMs", () => {
-    it.each([0, -1, NaN, "500" as unknown as number])("should reject an invalid timeout (%s)", async (timeout) => {
+    const invalidTimeouts = [0, -1, NaN, Infinity, 2_147_483_648, 1e12, "500" as unknown as number];
+
+    it.each(invalidTimeouts)("should reject an invalid timeout (%s)", async (timeout) => {
       const result = await validate("a long enough passphrase", { hibpTimeoutMs: timeout });
       expect(result.isValid).toBe(false);
-      expect(result.errors).toContain("HIBP timeout must be a positive number.");
+      expect(result.errors).toContain(
+        "HIBP timeout must be a finite number of milliseconds between 1 and 2147483647."
+      );
+    });
+
+    it.each([Infinity, 2_147_483_648])("should not let an out-of-range timeout (%s) expire the lookup early", async (timeout) => {
+      // A timer armed with such a delay fires after 1 ms. The lookup below
+      // answers after 50 ms and must not be cut off as "unable to verify".
+      global.fetch = vi.fn().mockImplementation(
+        () => new Promise((resolve) =>
+          setTimeout(() => resolve({ ok: true, text: async () => "ABCDE:0" }), 50))
+      );
+
+      const result = await validate("a long enough passphrase", { hibpTimeoutMs: timeout });
+
+      expect(result.errors).not.toContain(
+        "Unable to verify password against breach database. Please try again later."
+      );
+    });
+
+    it("should accept the largest supported timeout", async () => {
+      const result = await validate("a long enough passphrase", { hibpTimeoutMs: 2_147_483_647 });
+      expect(result).toEqual({ isValid: true, errors: [] });
     });
 
     it("should give up on a stalled lookup after the configured deadline", async () => {

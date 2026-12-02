@@ -32,11 +32,37 @@ How this library maps to them:
 | Maximum length | `maxLength`, default 100,000. |
 | No composition rules | None are applied. |
 | Unicode | Lengths are counted in Unicode code points. |
-| Compromised passwords | `hibpCheck` (on by default) compares the whole password against the Have I Been Pwned breach corpus. |
+| Blocklist: compromised passwords | `hibpCheck` (on by default) compares the whole password against the Have I Been Pwned breach corpus. |
+| Blocklist: values specific to your service | **Not covered by this library.** See below. |
+
+### **What you still need to add: service-specific values**
+
+The breach check covers passwords known from breaches. It knows nothing about your service. NIST's blocklist is also expected to include values an attacker would try against *your* system in particular, such as the name of the service, the username, and close variants of them.
+
+That is a whole-password comparison you do in your application, because only your application knows those values:
+
+```typescript
+import { validatePassword } from "nist-password-validator";
+
+function isExpectedValue(password: string, username: string): boolean {
+  const normalize = (value: string) => value.normalize("NFKC").trim().toLowerCase();
+  const expected = [username, "acme", "acme corp", "acmecorp"].map(normalize);
+  return expected.includes(normalize(password)); // whole password, not a substring
+}
+
+async function checkNewPassword(password: string, username: string) {
+  if (isExpectedValue(password, username)) {
+    return { isValid: false, errors: ["Choose a password that is harder to guess."] };
+  }
+  return validatePassword(password);
+}
+```
+
+This is separate from the `blocklist` option described next, which matches *substrings* and is a stricter policy of its own.
 
 ### **What goes beyond NIST**
 
-- **Fuzzy substring blocklist** (`blocklist`): rejects passwords that *contain* something similar to a listed term. This is an optional policy of your own, for example to keep your product name or the username out of passwords. It is not the whole-password comparison NIST specifies, and it rejects passwords NIST would accept. Leave `blocklist` unset if you want only the NIST comparison.
+- **Fuzzy substring blocklist** (`blocklist`): rejects passwords that *contain* something similar to a listed term. This is an optional policy of your own, for example to keep your product name or the username out of passwords. It is not the whole-password comparison NIST specifies, and it rejects passwords NIST would accept. Leaving `blocklist` unset leaves only the breach check, which does not include the service-specific comparison described above.
 - **Whitespace trimming** (`trimWhitespace`): see [Whitespace Handling](#whitespace-handling).
 
 ---

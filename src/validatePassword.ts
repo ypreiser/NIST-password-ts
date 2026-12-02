@@ -4,6 +4,7 @@ import { blocklistValidator } from "./validators/blocklistValidator";
 import {
   hibpValidator,
   hibpValidatorForInput,
+  isValidHibpTimeout,
   DEFAULT_HIBP_TIMEOUT_MS,
 } from "./validators/hibpValidator";
 import {
@@ -84,6 +85,15 @@ export async function runValidation(
   };
   const result = (): ValidationResult => ({ isValid: !failed, errors });
 
+  // Non-string input cannot be validated any further. Report it (with any
+  // invalid options) and stop, whatever the error limit: every later step
+  // assumes a string.
+  if (typeof password !== "string") {
+    addErrors(validateInput(password, options));
+    addErrors(validateOptions(options));
+    return result();
+  }
+
   // Raw size guard, before anything that scans, trims or copies the input.
   // Oversized input is rejected on its raw length alone: it is never trimmed,
   // split into code points, scanned against the blocklist or hashed.
@@ -134,10 +144,9 @@ export async function runValidation(
 
   // HIBP validation
   if (options.hibpCheck !== false) {
-    const timeoutMs =
-      typeof options.hibpTimeoutMs === "number" && options.hibpTimeoutMs > 0
-        ? options.hibpTimeoutMs
-        : DEFAULT_HIBP_TIMEOUT_MS;
+    const timeoutMs = isValidHibpTimeout(options.hibpTimeoutMs)
+      ? options.hibpTimeoutMs
+      : DEFAULT_HIBP_TIMEOUT_MS;
     const hibpResult = options.hibpDebounceMs
       ? await debouncedHibpValidator(
           password,

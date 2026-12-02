@@ -1,6 +1,7 @@
 // src\validators\inputValidator.ts
 
 import { ValidationOptions } from "../types";
+import { isValidHibpTimeout, MAX_HIBP_TIMEOUT_MS } from "./hibpValidator";
 
 /**
  * Validates the input password against various criteria.
@@ -118,9 +119,11 @@ export function validateOptions(options: ValidationOptions): string[] {
 
   if (
     options.hibpTimeoutMs !== undefined &&
-    !(typeof options.hibpTimeoutMs === "number" && options.hibpTimeoutMs > 0)
+    !isValidHibpTimeout(options.hibpTimeoutMs)
   ) {
-    errors.push("HIBP timeout must be a positive number.");
+    errors.push(
+      `HIBP timeout must be a finite number of milliseconds between 1 and ${MAX_HIBP_TIMEOUT_MS}.`
+    );
   }
 
   if (

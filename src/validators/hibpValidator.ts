@@ -7,13 +7,33 @@ const API_URL = "https://api.pwnedpasswords.com/range/";
 export const DEFAULT_HIBP_TIMEOUT_MS = 5000;
 
 /**
+ * Longest delay a timer supports (2^31 - 1 ms, about 24.8 days). Runtimes
+ * treat a longer delay, or Infinity, as 1 ms, which would make a lookup fail
+ * almost immediately instead of waiting longer.
+ */
+export const MAX_HIBP_TIMEOUT_MS = 2_147_483_647;
+
+/**
+ * True when `value` is usable as an HIBP deadline: a finite number of
+ * milliseconds, greater than 0 and within the range timers support.
+ */
+export function isValidHibpTimeout(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= MAX_HIBP_TIMEOUT_MS
+  );
+}
+
+/**
  * Checks if the given password has been exposed in a data breach using the Have I Been Pwned API.
  *
  * Uses k-anonymity model: only the first 5 characters of the SHA-1 hash are sent to the API,
  * ensuring the actual password is never transmitted over the network.
  *
  * @param {string} password - The password to check.
- * @param {number} [timeoutMs=5000] - Deadline in milliseconds covering the request and the response body.
+ * @param {number} [timeoutMs=5000] - Deadline in milliseconds covering the request and the response body. Must be finite, greater than 0 and at most 2147483647; any other value uses the default.
  * @returns {Promise<ValidationResult>} - Validation result indicating if password was found in breaches.
  *
  * @example
@@ -51,13 +71,18 @@ export async function hibpValidator(
   // One deadline for the whole lookup: the request AND the response body.
   // Aborting releases the connection; the race settles this call even when the
   // runtime (or a fetch replacement) does not react to the abort signal.
+  // An unusable deadline (NaN, <= 0, Infinity, beyond the timer range) falls
+  // back to the default rather than being handed to setTimeout.
+  const deadlineMs = isValidHibpTimeout(timeoutMs)
+    ? timeoutMs
+    : DEFAULT_HIBP_TIMEOUT_MS;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
       reject(new Error("HaveIBeenPwned lookup timed out."));
-    }, timeoutMs);
+    }, deadlineMs);
   });
 
   const lookup = async (): Promise<boolean> => {

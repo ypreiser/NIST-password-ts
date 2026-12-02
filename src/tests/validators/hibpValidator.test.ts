@@ -229,6 +229,24 @@ describe('HIBP Password Validator', () => {
       expect(clear).toHaveBeenCalled();
     });
 
+    it.each([Infinity, 2_147_483_648, NaN, 0, -5])(
+      'should use the default deadline for an unsupported timeout (%s)',
+      async (timeout) => {
+        const delays: unknown[] = [];
+        const realSetTimeout = globalThis.setTimeout;
+        vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+          delays.push(ms);
+          return realSetTimeout(fn, ms);
+        }) as typeof setTimeout);
+        global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => 'ABCDE:0' } as Response);
+
+        const result = await hibpValidator('SecurePass123!', timeout);
+
+        expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+        expect(delays).toEqual([5000]);
+      }
+    );
+
     it('should not raise an unhandled rejection when the request fails after the deadline', async () => {
       vi.useFakeTimers();
       const unhandled = vi.fn();
