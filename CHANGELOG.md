@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 - ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
 - `LICENSE` file (MIT, as already declared in `package.json`)
+- `SECURITY.md` with supported versions and how to report a vulnerability privately
 - `homepage`, `bugs` and `engines` (Node.js 20 or later) in `package.json`
 - README badges, a short feature summary and a comparison with related packages
 
