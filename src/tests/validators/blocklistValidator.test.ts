@@ -287,6 +287,39 @@ describe("blocklistValidator", () => {
     });
   });
 
+  describe("Tolerance covering the whole term", () => {
+    // With matchingSensitivity 1 (or a generous custom calculator) the tolerance
+    // reaches the term length. That must mean exact matching, not "always blocked".
+    it("should not reject a password unrelated to the term", () => {
+      const result = blocklistValidator("Tr0ub4dor&3xyzzy", ["zebra"], {
+        matchingSensitivity: 1,
+        maxEditDistance: 100,
+      });
+      expect(result).toEqual({ isValid: true, errors: [] });
+    });
+
+    it("should still reject a password that contains the term", () => {
+      const result = blocklistValidator("my-ZEBRA-crossing", ["zebra"], {
+        matchingSensitivity: 1,
+        maxEditDistance: 100,
+      });
+      expect(result.errors).toEqual([
+        'Password contains a substring too similar to: "zebra".',
+      ]);
+    });
+
+    it("should apply the same rule to a custom distance calculator", () => {
+      const options = { customDistanceCalculator: () => 1000 };
+      expect(blocklistValidator("Tr0ub4dor&3xyzzy", ["zebra", "ab"], options)).toEqual({
+        isValid: true,
+        errors: [],
+      });
+      expect(blocklistValidator("xxabxx", ["zebra", "ab"], options).errors).toEqual([
+        'Password contains a substring too similar to: "ab".',
+      ]);
+    });
+  });
+
   describe("Exact matching (tolerance 0)", () => {
     it("should find the term with a substring search, without edit distance", () => {
       const spy = vi.spyOn(levenshteinModule, "boundedWindowDistance");

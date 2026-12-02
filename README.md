@@ -8,37 +8,51 @@ Try it out: [Test the library with a user-friendly front-end demo site.](https:/
 
 ## **Introduction**
 
-This library provides a robust solution for password validation based on the [NIST Digital Identity Guidelines (SP 800-63B)](https://pages.nist.gov/800-63-4/sp800-63b.html). It promotes modern password security with support for Unicode, breach checks, customizable rules, and advanced features like error limits for flexible feedback.
+This library provides password validation based on the [NIST Digital Identity Guidelines (SP 800-63B-4)](https://pages.nist.gov/800-63-4/sp800-63b.html). It supports Unicode, breach checks, customizable rules, and error limits for flexible feedback.
+
+It is a building block, not a certification: using it does not by itself make a system NIST-compliant. Some options (see [What goes beyond NIST](#what-goes-beyond-nist)) are stricter or different from what the guidelines specify.
 
 ---
 
-## **Why NIST Guidelines?**
+## **What the NIST guidelines require**
 
-Passwords are a cornerstone of digital security. The National Institute of Standards and Technology (NIST) has established guidelines to improve password policies with principles like:
+SP 800-63B-4 sets these requirements for passwords:
 
-- **Minimum Length**: At least **8 characters**; **15+ recommended**.
-- **Maximum Length**: Support up to **64+ characters**.
-- **No Arbitrary Composition Rules**: Avoid forcing special characters or case mixing.
-- **Unicode Support**: Inclusive acceptance of all Unicode characters.
-- **Compromised Password Checks**: Block passwords found in breaches.
-- **Blocklist with Fuzzy Matching**: Prevent predictable or context-specific terms.
+- **Minimum length**: passwords used as a single authentication factor must be at least **15 characters**. Passwords used only as part of multi-factor authentication may be shorter, but must be at least **8 characters**.
+- **Maximum length**: verifiers should accept passwords of at least **64 characters**.
+- **No composition rules**: do not require mixtures of character types.
+- **Unicode**: accept Unicode characters, with each code point counted as one character.
+- **Blocklist**: compare the **entire** prospective password against a list of known commonly used, expected, or compromised passwords. The comparison is on the whole password, not on substrings or words inside it.
 
-This library implements these principles to enhance security and usability.
+How this library maps to them:
+
+| Requirement | In this library |
+| --- | --- |
+| Minimum length | `minLength`, default **15**. Set `minLength: 8` only when the password is used solely as part of MFA. |
+| Maximum length | `maxLength`, default 100,000. |
+| No composition rules | None are applied. |
+| Unicode | Lengths are counted in Unicode code points. |
+| Compromised passwords | `hibpCheck` (on by default) compares the whole password against the Have I Been Pwned breach corpus. |
+
+### **What goes beyond NIST**
+
+- **Fuzzy substring blocklist** (`blocklist`): rejects passwords that *contain* something similar to a listed term. This is an optional policy of your own, for example to keep your product name or the username out of passwords. It is not the whole-password comparison NIST specifies, and it rejects passwords NIST would accept. Leave `blocklist` unset if you want only the NIST comparison.
+- **Whitespace trimming** (`trimWhitespace`): see [Whitespace Handling](#whitespace-handling).
 
 ---
 
 ## **Features**
 
-- **NIST-Compliant Validation**:
-  - Unicode-based minimum/maximum length checks.
-  - Smart whitespace handling.
+- **Length Validation Based on NIST SP 800-63B-4**:
+  - Minimum (default 15) and maximum length, counted in Unicode code points.
+  - Optional whitespace trimming.
 - **Error Limiting**:
   - Control the number of errors returned for a password.
   - Balance detailed feedback and performance.
 - **HIBP Integration**:
   - Check passwords against the **Have I Been Pwned (HIBP)** breach database.
-- **Blocklist with Fuzzy Matching**:
-  - Detect passwords similar to blocklisted terms.
+- **Optional Blocklist with Fuzzy Matching** (stricter than NIST):
+  - Detect passwords that contain something similar to blocklisted terms.
   - Customizable sensitivity and matching rules.
 - **Flexible Configuration**:
   - Adjustable length limits, blocklists, and sensitivity.
@@ -118,6 +132,8 @@ Methods:
 - `validate(password: string): Promise<ValidationResult>`: Validate a password using current configuration
 - `updateConfig(options: ValidationOptions): void`: Update the current configuration by merging new options
 
+`PasswordValidator` and `validatePassword` run the same checks with the same defaults. In particular, both enforce a minimum length of 15 when `minLength` is not set.
+
 ### **Custom Configuration**
 
 ```typescript
@@ -126,11 +142,11 @@ async function checkCustomPassword() {
     minLength: 10, // Custom minimum length (default: 15)
     maxLength: 500000, // Custom maximum length (default: 100K)
     hibpCheck: false, // Disable HIBP check if using local hash database
-    hibpDebounceMs: 300, // Debounce HIBP calls by 300ms (useful for live validation)
+    hibpTimeoutMs: 3000, // Deadline for each HIBP lookup (default: 5000)
     blocklist: ["password"], // Custom blocklist
     matchingSensitivity: 0.2, // Custom matching sensitivity (default: 0.25)
     trimWhitespace: true, // Handle leading/trailing whitespace (default: true)
-    errorLimit: 3, // Amount of errors to check before stopping (defult: infinty)
+    errorLimit: 3, // Maximum number of errors returned (default: Infinity)
   });
 
   if (!result.isValid) {
@@ -163,6 +179,8 @@ console.log(result.errors); // Returns a maximum of 2 errors
 
 - **Default**: Unlimited errors (`errorLimit` defaults to `Infinity`).
 - **Customizable**: Adjust based on user needs or environment constraints.
+- **Only limits the messages**: `isValid` is `false` whenever any check fails, whatever the limit.
+- **Must be a number of at least 1**: any other value (including `NaN`) is reported as an error and the password is not accepted.
 
 ---
 
@@ -202,18 +220,43 @@ import { hibpValidator } from "nist-password-validator";
 hibpValidator("mypassword123").then((result) => console.log(result.errors));
 ```
 
-#### **HIBP Debouncing**
+The lookup has a deadline (`hibpTimeoutMs`, default 5000 ms) that covers both the request and the response body. If the service fails or does not answer in time, validation returns `Unable to verify password against breach database. Please try again later.` and the password is not accepted.
 
-For live validation (e.g., as the user types), use `hibpDebounceMs` to prevent rapid API calls:
+#### **When to run the breach check**
+
+Run the breach check once the user has finished entering the password: on submit, or when the field loses focus. Do not run it on every keystroke. Each lookup sends the first 5 characters of the password's SHA-1 hash to the HIBP service, so checking while the user types sends lookups for partial passwords and adds load for no benefit.
+
+For feedback while the user types, turn the breach check off and use the local checks only:
+
+```typescript
+import { validatePassword } from "nist-password-validator";
+
+// While typing: local checks only, nothing leaves the browser
+async function onInput(value: string) {
+  const result = await validatePassword(value, { hibpCheck: false });
+  showErrors(result.errors);
+}
+
+// On blur or submit: full validation, including the breach check
+async function onSubmit(value: string) {
+  const result = await validatePassword(value);
+  if (!result.isValid) showErrors(result.errors);
+  return result.isValid;
+}
+```
+
+#### **HIBP Debouncing (`hibpDebounceMs`)**
+
+`hibpDebounceMs` delays the lookup until calls have stopped for the given time:
 
 ```typescript
 const result = await validatePassword("mypassword", {
-  hibpDebounceMs: 300, // Wait 300ms after last keystroke before calling HIBP
+  hibpDebounceMs: 300, // Wait 300ms after the last call before calling HIBP
 });
 ```
 
 - **Default**: Disabled (HIBP calls are immediate)
-- When set, groups rapid calls and executes only after the delay passes
+- **It reduces lookups; it does not wait for the user to finish.** A lookup is still sent whenever the user pauses for longer than the delay, including in the middle of typing. Prefer the submit/blur pattern above; use debouncing only if you have a reason to check before submission.
 - Only the latest password is checked. A call replaced by a newer call with a different password resolves as invalid with a "superseded" error, so ignore results for input that is no longer current
 - Intended for a single input field. On a server, leave it unset, or use one `PasswordValidator` instance per user, because calls to `validatePassword` with the same delay share one debouncer
 
@@ -221,7 +264,7 @@ const result = await validatePassword("mypassword", {
 
 ### **Whitespace Handling**
 
-Handles leading/trailing whitespace in passwords for NIST compliance. Enabled by default.
+Removes leading/trailing whitespace before the minimum-length and blocklist checks. Enabled by default. NIST permits, but does not require, removing leading and trailing whitespace; set `trimWhitespace: false` to validate the input exactly as given.
 
 ```typescript
 // Default: Trims whitespace

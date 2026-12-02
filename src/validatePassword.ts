@@ -1,8 +1,15 @@
 // nist-password-validator\src\validatePassword .ts
 import { lengthValidator, effectiveMaxLength } from "./validators/lengthValidator";
 import { blocklistValidator } from "./validators/blocklistValidator";
-import { hibpValidator, hibpValidatorForInput } from "./validators/hibpValidator";
-import { debouncedHibpValidator } from "./validators/debouncedHibpValidator";
+import {
+  hibpValidator,
+  hibpValidatorForInput,
+  DEFAULT_HIBP_TIMEOUT_MS,
+} from "./validators/hibpValidator";
+import {
+  debouncedHibpValidator,
+  HibpDebouncerCache,
+} from "./validators/debouncedHibpValidator";
 import { validateInput, validateOptions } from "./validators/inputValidator";
 import { getUtf8Length } from "./utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "./types";
@@ -40,24 +47,42 @@ export function exceedsMaxLength(password: string, maxLength?: number): boolean 
 }
 
 /**
- * Validates a password against various criteria including length, blocklist, and breach checks.
- * @param {string} password - The password to validate.
- * @param {ValidationOptions} [options={}] - The validation options including minLength, maxLength, blocklist, scaling factors, HIBP check settings, and error limit.
- * @returns {Promise<ValidationResult>} - A promise that resolves to an object containing a boolean indicating validity and an array of error messages.
+ * The limit that applies to the number of reported errors: the configured
+ * `errorLimit` when it is a usable number, otherwise no limit. An unusable
+ * limit (NaN, zero, negative, not a number) is reported by option validation
+ * and must never suppress errors.
  */
-async function validatePassword(
+function effectiveErrorLimit(errorLimit: unknown): number {
+  return typeof errorLimit === "number" && errorLimit >= 1
+    ? errorLimit
+    : Infinity;
+}
+
+/**
+ * The validation pipeline shared by `validatePassword` and `PasswordValidator`,
+ * so both entry points apply the same defaults and the same checks.
+ *
+ * @param password - The password to validate.
+ * @param options - The validation options.
+ * @param hibpDebouncers - Debounce state for HIBP lookups. Defaults to the module-wide cache.
+ */
+export async function runValidation(
   password: string,
-  options: ValidationOptions = {}
+  options: ValidationOptions = {},
+  hibpDebouncers?: HibpDebouncerCache
 ): Promise<ValidationResult> {
   const errors: string[] = [];
-  const { errorLimit = Infinity } = options; // Default: No limit
+  const errorLimit = effectiveErrorLimit(options.errorLimit);
+  // Validity is tracked separately from the reported errors: `errorLimit`
+  // only limits how many messages are returned, never whether a check failed.
+  let failed = false;
 
-  // Helper to manage error limit
   const addErrors = (newErrors: string[]) => {
-    const remainingLimit = errorLimit - errors.length;
-      errors.push(...newErrors.slice(0, remainingLimit));
-
+    if (newErrors.length > 0) failed = true;
+    const remainingLimit = Math.max(0, errorLimit - errors.length);
+    errors.push(...newErrors.slice(0, remainingLimit));
   };
+  const result = (): ValidationResult => ({ isValid: !failed, errors });
 
   // Raw size guard, before anything that scans, trims or copies the input.
   // Oversized input is rejected on its raw length alone: it is never trimmed,
@@ -69,7 +94,7 @@ async function validatePassword(
         options.maxLength
       )} characters.`,
     ]);
-    return { isValid: false, errors };
+    return result();
   }
 
   // Length and blocklist checks run on the (optionally trimmed) password.
@@ -78,22 +103,18 @@ async function validatePassword(
   password = normalizePasswordInput(password, options);
 
   // Input validation
-  const inputErrors = validateInput(password, options);
-  addErrors(inputErrors);
+  addErrors(validateInput(password, options));
   if (errors.length >= errorLimit) {
-    return { isValid: false, errors };
+    return result();
   }
 
   // Length validation. The raw input is within the maximum here, so only the
   // minimum (which applies to the trimmed password) can still fail.
-  const lengthResult = lengthValidator(
-    password,
-    options.minLength,
-    options.maxLength
+  addErrors(
+    lengthValidator(password, options.minLength, options.maxLength).errors
   );
-  addErrors(lengthResult.errors);
   if (errors.length >= errorLimit) {
-    return { isValid: false, errors };
+    return result();
   }
 
   // Blocklist validation
@@ -107,24 +128,42 @@ async function validatePassword(
     });
     addErrors(blocklistResult.errors);
     if (errors.length >= errorLimit) {
-      return { isValid: false, errors };
+      return result();
     }
   }
 
   // HIBP validation
   if (options.hibpCheck !== false) {
+    const timeoutMs =
+      typeof options.hibpTimeoutMs === "number" && options.hibpTimeoutMs > 0
+        ? options.hibpTimeoutMs
+        : DEFAULT_HIBP_TIMEOUT_MS;
     const hibpResult = options.hibpDebounceMs
       ? await debouncedHibpValidator(
           password,
           options.hibpDebounceMs,
-          undefined,
-          originalPassword
+          hibpDebouncers,
+          originalPassword,
+          timeoutMs
         )
-      : await hibpValidatorForInput(password, originalPassword);
+      : await hibpValidatorForInput(password, originalPassword, timeoutMs);
     addErrors(hibpResult.errors);
   }
 
-  return { isValid: errors.length === 0, errors };
+  return result();
+}
+
+/**
+ * Validates a password against various criteria including length, blocklist, and breach checks.
+ * @param {string} password - The password to validate.
+ * @param {ValidationOptions} [options={}] - The validation options including minLength, maxLength, blocklist, scaling factors, HIBP check settings, and error limit.
+ * @returns {Promise<ValidationResult>} - A promise that resolves to an object containing a boolean indicating validity and an array of error messages.
+ */
+async function validatePassword(
+  password: string,
+  options: ValidationOptions = {}
+): Promise<ValidationResult> {
+  return runValidation(password, options);
 }
 
 export { validatePassword, lengthValidator, blocklistValidator, hibpValidator };
