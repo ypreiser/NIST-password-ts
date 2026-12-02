@@ -1,8 +1,41 @@
-# **NIST Password Validator Library**
+# **NIST Password Validator**
 
-A lightweight, zero-dependency open-source password validator adhering to NIST guidelines.
+[![npm version](https://img.shields.io/npm/v/nist-password-validator)](https://www.npmjs.com/package/nist-password-validator)
+[![CI](https://github.com/ypreiser/NIST-password-ts/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ypreiser/NIST-password-ts/actions/workflows/ci.yml)
+[![types included](https://img.shields.io/npm/types/nist-password-validator)](https://www.npmjs.com/package/nist-password-validator)
+[![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](https://www.npmjs.com/package/nist-password-validator?activeTab=dependencies)
+[![bundle size](https://img.shields.io/bundlephobia/minzip/nist-password-validator)](https://bundlephobia.com/package/nist-password-validator)
+[![license: MIT](https://img.shields.io/npm/l/nist-password-validator)](LICENSE)
+
+Password validation for Node.js and the browser, based on [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html).
+
+- **Length rules from the current NIST guidance**: 15-character minimum by default, no composition rules, lengths counted in Unicode code points.
+- **Breached-password check**: looks the password up in [Have I Been Pwned](https://haveibeenpwned.com/Passwords) using k-anonymity, so only the first 5 characters of its SHA-1 hash leave the machine.
+- **Optional fuzzy blocklist**: reject passwords containing your product name, the username, or close variants.
+- **Zero dependencies**, TypeScript types included, CommonJS and ES module builds.
+- **Verifiable releases**: published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements).
+
+```typescript
+import { validatePassword } from "nist-password-validator";
+
+const result = await validatePassword("hunter2");
+if (!result.isValid) {
+  console.log(result.errors); // includes "Password must be at least 15 characters."
+}
+```
 
 Try it out: [Test the library with a user-friendly front-end demo site.](https://nist-password-validator.netlify.app/)
+
+### **How it compares**
+
+| | This library | [`zxcvbn`](https://www.npmjs.com/package/zxcvbn) | [`password-validator`](https://www.npmjs.com/package/password-validator) |
+| --- | --- | --- | --- |
+| Approach | Rules from NIST SP 800-63B-4 | Estimates how guessable a password is | Schema of rules you define |
+| Composition rules (uppercase, digits, symbols) | None, as NIST advises | None | The main feature |
+| Breached-password check | Yes, via Have I Been Pwned | No (bundled common-password lists) | No |
+| Needs network access | Only for the breach check, which can be turned off | No | No |
+
+These solve different problems and can be combined: a strength estimator gives users feedback while they type, and this library decides whether a password meets a policy based on the NIST guidance.
 
 ---
 
@@ -95,6 +128,16 @@ Install via npm:
 
 ```bash
 npm install nist-password-validator
+```
+
+Requires Node.js 20 or later, or any modern browser. Works with `import` and `require`:
+
+```typescript
+import { validatePassword } from "nist-password-validator"; // ES modules, TypeScript
+```
+
+```javascript
+const { validatePassword } = require("nist-password-validator"); // CommonJS
 ```
 
 ---

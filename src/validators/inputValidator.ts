@@ -45,28 +45,17 @@ export function validateInput(
 export function validateOptions(options: ValidationOptions): string[] {
   const errors: string[] = [];
 
-  // NaN is falsy and compares false with everything, so it would slip through
-  // the checks below and then silently disable the length limit it stands for
-  if (Number.isNaN(options.minLength)) {
-    errors.push("Minimum length must be a positive number.");
-  }
-  if (Number.isNaN(options.maxLength)) {
-    errors.push("Maximum length must be a positive number.");
-  }
+  // A length limit, when given, must be a number of at least 1. The check is
+  // on `!== undefined` rather than truthiness: 0, NaN and null are falsy and
+  // would otherwise slip through and silently disable the limit they stand for.
+  const isValidLength = (value: unknown): boolean =>
+    typeof value === "number" && value >= 1;
 
-  if (
-    options.minLength &&
-    (typeof options.minLength !== "number" ||
-    options.minLength < 1)
-  ) {
+  if (options.minLength !== undefined && !isValidLength(options.minLength)) {
     errors.push("Minimum length must be a positive number.");
   }
 
-  if (
-    options.maxLength &&
-    (typeof options.maxLength !== "number" ||
-    options.maxLength < 1)
-  ) {
+  if (options.maxLength !== undefined && !isValidLength(options.maxLength)) {
     errors.push("Maximum length must be a positive number.");
   }
   if (

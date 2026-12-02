@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
+- `LICENSE` file (MIT, as already declared in `package.json`)
+- `SECURITY.md` with supported versions and how to report a vulnerability privately
+- `homepage`, `bugs` and `engines` (Node.js 20 or later) in `package.json`
+- README badges, a short feature summary and a comparison with related packages
+
+### Changed
+
+- With the `exports` map, deep imports must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`). Extensionless deep imports no longer resolve; importing from the package root is the supported way
+- npm keywords and description now describe what the package does
+- The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
+
+### Fixed
+
+- `minLength` or `maxLength` set to `0`, `null` or any other non-positive or non-numeric value is now reported as an error. Previously such values skipped validation, and `minLength: 0` or `null` switched the minimum length off, so a 1-character password was accepted
+
+### Maintenance
+
+- Updated the development toolchain (vitest 4.1.12, typescript-eslint, eslint, TypeScript 5.9); `npm audit` reports no vulnerabilities
+- Removed the unused `eslint-define-config` development dependency
+- Added Dependabot for npm and GitHub Actions updates
+
+---
+
 ## [4.0.0] - 2026-12-02
 
 ### Breaking

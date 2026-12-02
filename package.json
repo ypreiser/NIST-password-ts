@@ -3,7 +3,25 @@
   "version": "4.0.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "module": "dist/index.js",
+  "module": "dist/index.mjs",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
   "files": [
     "dist",
     "CHANGELOG.md"
@@ -20,42 +38,45 @@
   },
   "keywords": [
     "password",
-    "validation",
-    "security",
-    "NIST",
-    "npm",
-    "authentication",
-    "password-strength",
-    "compliance",
-    "hashing",
-    "encryption",
-    "user-security",
+    "password-validator",
+    "password-validation",
     "password-policy",
+    "nist",
     "nist-800-63b",
-    "cyber",
-    "cybersecurity",
-    "cyber-security",
-    "cyber-security-policy"
+    "sp-800-63b",
+    "hibp",
+    "haveibeenpwned",
+    "pwned-passwords",
+    "breached-passwords",
+    "blocklist",
+    "authentication",
+    "security",
+    "validation",
+    "typescript",
+    "zero-dependency"
   ],
   "author": "Yehoshua Preiser",
   "license": "MIT",
-  "description": "A lightweight, zero-dependencies open-source password validator according to NIST guidelines.",
+  "description": "Zero-dependency password validator based on NIST SP 800-63B-4: length rules, Have I Been Pwned breach check and an optional fuzzy blocklist. TypeScript types included.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ypreiser/NIST-password-ts.git"
+  },
+  "homepage": "https://github.com/ypreiser/NIST-password-ts#readme",
+  "bugs": {
+    "url": "https://github.com/ypreiser/NIST-password-ts/issues"
   },
   "devDependencies": {
     "@eslint/js": "^9.16.0",
     "@types/node": "^22.10.1",
     "@typescript-eslint/eslint-plugin": "^8.18.0",
     "@typescript-eslint/parser": "^8.18.0",
-    "@vitest/coverage-istanbul": "^4.0.4",
-    "@vitest/ui": "^4.0.4",
+    "@vitest/coverage-istanbul": "4.1.12",
+    "@vitest/ui": "4.1.12",
     "eslint": "^9.16.0",
-    "eslint-define-config": "^2.1.0",
     "globals": "^15.13.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^4.0.4"
+    "vitest": "4.1.12"
   }
 }
