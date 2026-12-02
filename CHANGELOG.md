@@ -20,6 +20,10 @@ All notable changes to this project are documented here.
 - npm keywords and description now describe what the package does
 - The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
 
+### Fixed
+
+- `minLength` or `maxLength` set to `0`, `null` or any other non-positive or non-numeric value is now reported as an error. Previously such values skipped validation, and `minLength: 0` or `null` switched the minimum length off, so a 1-character password was accepted
+
 ### Maintenance
 
 - Updated the development toolchain (vitest 4.1.12, typescript-eslint, eslint, TypeScript 5.9); `npm audit` reports no vulnerabilities

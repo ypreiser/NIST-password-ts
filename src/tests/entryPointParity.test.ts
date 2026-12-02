@@ -163,17 +163,59 @@ describe.each(entryPoints)("%s", (_name, validate) => {
     });
   });
 
-  describe("NaN length options", () => {
-    it("should not let NaN disable the minimum length", async () => {
-      const result = await validate("a", { minLength: NaN, hibpCheck: false });
+  describe("unusable length options", () => {
+    // Falsy or non-numeric values used to skip validation and then switch the
+    // limit off: with minLength 0, a 1-character password was accepted.
+    const unusable: Array<[string, unknown]> = [
+      ["0", 0],
+      ["NaN", NaN],
+      ["null", null],
+      ["negative", -5],
+      ["a fraction below 1", 0.5],
+      ["a numeric string", "8"],
+      ["false", false],
+    ];
+
+    it.each(unusable)("should not let minLength %s disable the minimum length", async (_label, value) => {
+      const result = await validate("a", { minLength: value as number, hibpCheck: false });
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain("Minimum length must be a positive number.");
     });
 
-    it("should not let NaN disable the maximum length", async () => {
-      const result = await validate("a long enough passphrase", { maxLength: NaN, hibpCheck: false });
+    it.each(unusable)("should reject minLength %s even for a long password", async (_label, value) => {
+      const result = await validate("a long enough passphrase", {
+        minLength: value as number,
+        hibpCheck: false,
+      });
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Minimum length must be a positive number."],
+      });
+    });
+
+    it.each(unusable)("should not let maxLength %s disable the maximum length", async (_label, value) => {
+      const result = await validate("a long enough passphrase", {
+        maxLength: value as number,
+        hibpCheck: false,
+      });
       expect(result.isValid).toBe(false);
       expect(result.errors).toContain("Maximum length must be a positive number.");
+    });
+
+    it("should accept the smallest valid limits", async () => {
+      expect(await validate("a", { minLength: 1, maxLength: 1, hibpCheck: false })).toEqual({
+        isValid: true,
+        errors: [],
+      });
+    });
+
+    it("should still apply the defaults when the options are undefined", async () => {
+      const result = await validate("short", {
+        minLength: undefined,
+        maxLength: undefined,
+        hibpCheck: false,
+      });
+      expect(result.errors).toEqual(["Password must be at least 15 characters."]);
     });
   });
 
