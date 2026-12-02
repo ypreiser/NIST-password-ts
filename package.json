@@ -71,13 +71,12 @@
     "@types/node": "^22.10.1",
     "@typescript-eslint/eslint-plugin": "^8.18.0",
     "@typescript-eslint/parser": "^8.18.0",
-    "@vitest/coverage-istanbul": "^4.0.4",
-    "@vitest/ui": "^4.0.4",
+    "@vitest/coverage-istanbul": "4.1.12",
+    "@vitest/ui": "4.1.12",
     "eslint": "^9.16.0",
-    "eslint-define-config": "^2.1.0",
     "globals": "^15.13.0",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^4.0.4"
+    "vitest": "4.1.12"
   }
 }

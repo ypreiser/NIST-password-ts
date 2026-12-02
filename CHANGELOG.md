@@ -20,6 +20,12 @@ All notable changes to this project are documented here.
 - npm keywords and description now describe what the package does
 - The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
 
+### Maintenance
+
+- Updated the development toolchain (vitest 4.1.12, typescript-eslint, eslint, TypeScript 5.9); `npm audit` reports no vulnerabilities
+- Removed the unused `eslint-define-config` development dependency
+- Added Dependabot for npm and GitHub Actions updates
+
 ---
 
 ## [4.0.0] - 2026-12-02
