@@ -62,6 +62,58 @@ describe("validatePassword hardening", () => {
       expect(result).toEqual({ isValid: true, errors: [] });
     });
 
+    it("should reject a credential whose untrimmed form is the breached one", async () => {
+      // An application that stores the original input must not be told that a
+      // breached "  ...  " credential is fine because its trimmed form is clean
+      const padded = "  Xq9!unbreached-long-phrase  ";
+      await mockBreachedOnly(padded);
+
+      const result = await validatePassword(padded, { minLength: 8 });
+
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Password has been compromised in a data breach."],
+      });
+    });
+
+    it("should check both forms of a padded password, and report an error once", async () => {
+      const padded = "  password  ";
+      const paddedSha1 = await generateSHA1(padded);
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, text: async () => "" });
+
+      const result = await validatePassword(padded, { minLength: 8 });
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(global.fetch).toHaveBeenCalledWith(`${HIBP_RANGE_URL}5BAA6`, expect.anything());
+      expect(global.fetch).toHaveBeenCalledWith(
+        `${HIBP_RANGE_URL}${paddedSha1.substring(0, 5)}`,
+        expect.anything()
+      );
+      expect(result.errors).toEqual([
+        "Unable to verify password against breach database. Please try again later.",
+      ]);
+    });
+
+    it("should make a single breach request when there is nothing to trim", async () => {
+      await validatePassword("Xq9!unbreached-long-phrase", { minLength: 8 });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("should check both forms through the debounced breach check too", async () => {
+      vi.useFakeTimers();
+      const padded = "  Xq9!unbreached-long-phrase  ";
+      await mockBreachedOnly(padded);
+
+      const pending = validatePassword(padded, { minLength: 8, hibpDebounceMs: 50 });
+      await vi.advanceTimersByTimeAsync(60);
+
+      expect(await pending).toEqual({
+        isValid: false,
+        errors: ["Password has been compromised in a data breach."],
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
     it("should run the breach check on the trimmed password", async () => {
       await mockBreachedOnly("password");
 

@@ -36,10 +36,22 @@ import { ValidationResult } from '../types';
  * // Returns: { isValid: true, errors: [] }
  * ```
  */
+/** Maximum password length used when `maxLength` is not configured. */
+export const DEFAULT_MAX_LENGTH = 100000;
+
+/**
+ * The maximum length that applies to a validation: the configured `maxLength`,
+ * or {@link DEFAULT_MAX_LENGTH} when none is configured. Shared by
+ * `validatePassword` and `PasswordValidator` so both bound the same work.
+ */
+export function effectiveMaxLength(maxLength?: number): number {
+  return maxLength === undefined ? DEFAULT_MAX_LENGTH : maxLength;
+}
+
 export function lengthValidator(
   password: string,
   min: number = 15,
-  max: number = 100000 // default 100K
+  max: number = DEFAULT_MAX_LENGTH // default 100K
 ): ValidationResult {
   const length = getUtf8Length(password);
   const errors: string[] = [];

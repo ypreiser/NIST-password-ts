@@ -1,7 +1,7 @@
 // nist-password-validator\src\validatePassword .ts
-import { lengthValidator } from "./validators/lengthValidator";
+import { lengthValidator, effectiveMaxLength } from "./validators/lengthValidator";
 import { blocklistValidator } from "./validators/blocklistValidator";
-import { hibpValidator } from "./validators/hibpValidator";
+import { hibpValidator, hibpValidatorForInput } from "./validators/hibpValidator";
 import { debouncedHibpValidator } from "./validators/debouncedHibpValidator";
 import { validateInput } from "./validators/inputValidator";
 import { getUtf8Length } from "./utils/utf8Length";
@@ -21,11 +21,12 @@ export function normalizePasswordInput(
 }
 
 /**
- * True when the password is longer than the configured maximum. Such a password
- * is already rejected, so the expensive checks (blocklist scan, HIBP) are skipped.
+ * True when the password is longer than the effective maximum (the configured
+ * `maxLength`, or the default). Such a password is already rejected, so the
+ * expensive checks (blocklist scan, HIBP) are skipped.
  */
-export function exceedsMaxLength(password: string, maxLength = 100000): boolean {
-  return getUtf8Length(password) > maxLength;
+export function exceedsMaxLength(password: string, maxLength?: number): boolean {
+  return getUtf8Length(password) > effectiveMaxLength(maxLength);
 }
 
 /**
@@ -48,7 +49,9 @@ async function validatePassword(
 
   };
 
-  // Every check below runs on the same (optionally trimmed) password
+  // Length and blocklist checks run on the (optionally trimmed) password.
+  // The breach check also covers the original input, see hibpValidatorForInput.
+  const originalPassword = password;
   password = normalizePasswordInput(password, options);
 
   // Input validation
@@ -90,8 +93,13 @@ async function validatePassword(
   // HIBP validation
   if (options.hibpCheck !== false) {
     const hibpResult = options.hibpDebounceMs
-      ? await debouncedHibpValidator(password, options.hibpDebounceMs)
-      : await hibpValidator(password);
+      ? await debouncedHibpValidator(
+          password,
+          options.hibpDebounceMs,
+          undefined,
+          originalPassword
+        )
+      : await hibpValidatorForInput(password, originalPassword);
     addErrors(hibpResult.errors);
   }
 

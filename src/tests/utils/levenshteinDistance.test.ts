@@ -1,6 +1,9 @@
 // src\tests\utils\levenshteinDistance.test.ts
 import { describe, it, expect } from 'vitest';
-import levenshteinDistance from '../../utils/levenshteinDistance';
+import levenshteinDistance, {
+  boundedWindowDistance,
+  levenshteinDistanceOfSymbols,
+} from '../../utils/levenshteinDistance';
 
 describe('levenshteinDistance', () => {
   it('should return 0 for identical strings', () => {
@@ -42,4 +45,55 @@ describe('levenshteinDistance', () => {
       expect(levenshteinDistance('', '😀')).toBe(1);
       expect(levenshteinDistance('👍🏾', '')).toBe(2);
     });
-}); 
+});
+
+describe('boundedWindowDistance', () => {
+  it('should return the exact distance when it is within the threshold', () => {
+    expect(boundedWindowDistance([...'xxpassw0rdxx'], 2, [...'password'], 2)).toBe(1);
+    expect(boundedWindowDistance([...'password'], 0, [...'password'], 0)).toBe(0);
+    expect(boundedWindowDistance([...'abcdef'], 0, [...'bcdefa'], 3)).toBe(2);
+  });
+
+  it('should return a value above the threshold when the distance exceeds it', () => {
+    expect(boundedWindowDistance([...'abcdefgh'], 0, [...'zyxwvuts'], 3)).toBeGreaterThan(3);
+    expect(boundedWindowDistance([...'password'], 0, [...'passw0rd'], 0)).toBeGreaterThan(0);
+  });
+
+  it('should match nothing for a negative or NaN threshold', () => {
+    expect(boundedWindowDistance([...'same'], 0, [...'same'], -1)).toBe(Infinity);
+    expect(boundedWindowDistance([...'same'], 0, [...'same'], NaN)).toBe(Infinity);
+  });
+
+  it('should treat a fractional threshold like its integer part', () => {
+    expect(boundedWindowDistance([...'passw0rd'], 0, [...'password'], 1.9)).toBe(1);
+    expect(boundedWindowDistance([...'p@ssw0rd'], 0, [...'password'], 1.9)).toBeGreaterThan(1.9);
+  });
+
+  it('should agree with the unbounded distance on random windows', () => {
+    // Deterministic pseudo-random generator so failures are reproducible
+    let seed = 12345;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    const randomSymbols = (length: number) =>
+      Array.from({ length }, () => 'abc'[random(3)]);
+
+    for (let round = 0; round < 3000; round++) {
+      const termLength = 1 + random(12);
+      const term = randomSymbols(termLength);
+      const text = randomSymbols(termLength + random(6));
+      const start = random(text.length - termLength + 1);
+      const threshold = random(termLength + 2);
+
+      const exact = levenshteinDistanceOfSymbols(text.slice(start, start + termLength), term);
+      const bounded = boundedWindowDistance(text, start, term, threshold);
+
+      if (exact <= threshold) {
+        expect(bounded).toBe(exact);
+      } else {
+        expect(bounded).toBeGreaterThan(threshold);
+      }
+    }
+  });
+});

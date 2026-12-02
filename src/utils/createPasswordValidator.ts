@@ -1,7 +1,8 @@
 // src\utils\createPasswordValidator.ts
 import { validateInput } from "../validators/inputValidator";
 import { blocklistValidator } from "../validators/blocklistValidator";
-import { hibpValidator } from "../validators/hibpValidator";
+import { hibpValidatorForInput } from "../validators/hibpValidator";
+import { effectiveMaxLength } from "../validators/lengthValidator";
 import {
   debouncedHibpValidator,
   createDebouncerCache,
@@ -160,8 +161,12 @@ class PasswordValidator {
       errors.push(...newErrors.slice(0, remainingLimit));
     };
 
-    // Every check below runs on the same (optionally trimmed) password
+    // Length and blocklist checks run on the (optionally trimmed) password.
+    // The breach check also covers the original input, see hibpValidatorForInput.
+    const originalPassword = password;
     password = normalizePasswordInput(password, combinedOptions);
+    // Same maximum as validatePassword: the default applies when none is configured
+    const maxLength = effectiveMaxLength(combinedOptions.maxLength);
 
     // Input validation
     const inputErrors = validateInput(password, combinedOptions);
@@ -182,22 +187,9 @@ class PasswordValidator {
         return { isValid: false, errors };
       }
     }
-    if (
-      combinedOptions.maxLength &&
-      getUtf8Length(password) > combinedOptions.maxLength
-    ) {
-      addErrors([
-        `Password must not exceed ${combinedOptions.maxLength} characters.`,
-      ]);
-      if (errors.length >= errorLimit) {
-        return { isValid: false, errors };
-      }
-    }
-    // Already rejected: skip the expensive blocklist scan and HIBP lookup
-    if (
-      combinedOptions.maxLength &&
-      exceedsMaxLength(password, combinedOptions.maxLength)
-    ) {
+    if (maxLength && exceedsMaxLength(password, maxLength)) {
+      addErrors([`Password must not exceed ${maxLength} characters.`]);
+      // Already rejected: skip the expensive blocklist scan and HIBP lookup
       return { isValid: false, errors };
     }
 
@@ -226,9 +218,10 @@ class PasswordValidator {
         ? await debouncedHibpValidator(
             password,
             combinedOptions.hibpDebounceMs,
-            this.hibpDebouncers
+            this.hibpDebouncers,
+            originalPassword
           )
-        : await hibpValidator(password);
+        : await hibpValidatorForInput(password, originalPassword);
       addErrors(hibpResult.errors);
     }
 

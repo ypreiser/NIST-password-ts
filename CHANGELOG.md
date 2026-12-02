@@ -14,10 +14,14 @@ All notable changes to this project are documented here.
 - Blocklist comparison is NFC-normalized on both the password and the terms
 - Blocklist scan is linear in password length (was quadratic)
 - Passwords longer than `maxLength` are rejected without running the blocklist scan or the HIBP lookup
+- `PasswordValidator` now applies the default `maxLength` (100,000) when none is configured, as `validatePassword` already did
+- Blocklist fuzzy matching uses a threshold-bounded edit distance, and a plain substring search when no edits are allowed, so long blocklist terms no longer cost a full edit-distance matrix per position
+- Blocklist comparison uses a context-free case fold, so Greek final and medial sigma (and other context-sensitive lowercasing) match consistently
 
 ### Fixed
 
-- `trimWhitespace` (default `true`) now applies to the length, blocklist and HIBP checks; previously only the empty-password check used the trimmed value
+- `trimWhitespace` (default `true`) now applies to the length and blocklist checks; previously only the empty-password check used the trimmed value
+- With trimming on, the HIBP check covers both the trimmed password and the original input (two requests when they differ), so a breached credential is rejected whichever form the application stores
 
 ---
 
