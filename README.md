@@ -51,10 +51,13 @@ function isExpectedValue(password: string, username: string): boolean {
 }
 
 async function checkNewPassword(password: string, username: string) {
-  if (isExpectedValue(password, username)) {
+  // Validate first: this rejects oversized input before anything else touches
+  // it, so the comparison below only ever normalizes input within maxLength.
+  const result = await validatePassword(password);
+  if (result.isValid && isExpectedValue(password, username)) {
     return { isValid: false, errors: ["Choose a password that is harder to guess."] };
   }
-  return validatePassword(password);
+  return result;
 }
 ```
 

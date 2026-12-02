@@ -4,7 +4,19 @@ All notable changes to this project are documented here.
 
 ---
 
-## [Unreleased]
+## [4.0.0] - 2026-12-02
+
+### Breaking
+
+Passwords and options that were accepted by 3.x can now be rejected:
+
+- `PasswordValidator` enforces the default minimum length of 15 and the default maximum of 100,000 when they are not configured
+- Leading/trailing whitespace no longer counts towards `minLength`, and `maxLength` applies to the raw input including padding
+- An invalid `errorLimit`, `NaN` for `minLength` / `maxLength`, or an out-of-range `hibpTimeoutMs` makes the result invalid
+- Input longer than `maxLength` reports only the maximum-length error
+- With `hibpDebounceMs`, a call superseded by a newer call with a different password resolves as invalid instead of sharing the newer result
+- Blocklist matching changed: case folding and Unicode normalization match more variants, and a tolerance covering a whole term now means exact matching
+- The published package contains only `dist/`, `README.md` and `CHANGELOG.md`
 
 ### Security
 
