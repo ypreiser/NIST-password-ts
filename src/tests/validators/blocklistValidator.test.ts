@@ -264,6 +264,16 @@ describe("blocklistValidator", () => {
       }
     });
 
+    it("should keep dotless i and i distinct in exact matching", () => {
+      // "ı" (U+0131) is a different letter from "i", not a case variant of it
+      expect(blocklistValidator("xxkızılxx", ["kizil"], exact)).toEqual({ isValid: true, errors: [] });
+      expect(blocklistValidator("xxkizilxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
+      expect(blocklistValidator("xxKIZILxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
+      // Each still matches itself, in any case
+      expect(blocklistValidator("xxkızılxx", ["kızıl"], exact).isValid).toBe(false);
+      expect(blocklistValidator("xxKIZILxx", ["kizil"], exact).isValid).toBe(false);
+    });
+
     it("should keep reporting the term as configured, in lower case", () => {
       const result = blocklistValidator("xxPASSWORDxx", ["  PassWord "], exact);
       expect(result.errors).toEqual([

@@ -13,10 +13,10 @@ All notable changes to this project are documented here.
 - Blocklist scan now works on Unicode code points, so emoji and other characters outside the BMP can no longer hide a blocked term
 - Blocklist comparison is NFC-normalized on both the password and the terms
 - Blocklist scan is linear in password length (was quadratic)
-- Input longer than `maxLength` is rejected without running the blocklist scan or the HIBP lookup. The maximum applies to the raw input, so whitespace padding cannot get an oversized input past it and nothing oversized is hashed
+- Input longer than `maxLength` is rejected on its raw length, before it is trimmed, counted, scanned against the blocklist or hashed. The maximum applies to the raw input, so whitespace padding cannot get an oversized input past it. Oversized input reports only the maximum-length error (plus any invalid-option errors)
 - `PasswordValidator` now applies the default `maxLength` (100,000) when none is configured, as `validatePassword` already did
 - Blocklist fuzzy matching uses a threshold-bounded edit distance, and a plain substring search when no edits are allowed, so long blocklist terms no longer cost a full edit-distance matrix per position
-- Blocklist comparison uses a context-free case fold, so every case variant of a symbol matches: Greek final and medial sigma, and sharp S (`ß`, `ẞ`, `SS`)
+- Blocklist comparison uses Unicode default case folding, so every case variant of a symbol matches: Greek final and medial sigma, and sharp S (`ß`, `ẞ`, `SS`). Dotless `ı` stays distinct from `i`
 
 ### Fixed
 

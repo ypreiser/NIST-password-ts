@@ -201,6 +201,53 @@ describe("validatePassword hardening", () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    it("should reject oversized input before trimming or counting it", async () => {
+      const oversized = " ".repeat(250_000) + "short" + " ".repeat(250_000);
+      const trim = vi.spyOn(String.prototype, "trim");
+      const iterate = vi.spyOn(String.prototype, Symbol.iterator);
+
+      const result = await validatePassword(oversized, {
+        minLength: 15,
+        blocklist: ["short"],
+      });
+
+      const trimCalls = trim.mock.calls.length;
+      const iterateCalls = iterate.mock.calls.length;
+      trim.mockRestore();
+      iterate.mockRestore();
+
+      // Only the size error: the input was not inspected any further
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Password must not exceed 100000 characters."],
+      });
+      expect(trimCalls).toBe(0);
+      expect(iterateCalls).toBe(0);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("should still report invalid options for oversized input", async () => {
+      const result = await validatePassword("a".repeat(50), {
+        maxLength: 16,
+        matchingSensitivity: 5,
+        hibpCheck: false,
+      });
+      expect(result.errors).toEqual([
+        "Matching sensitivity must be between 0 and 1.",
+        "Password must not exceed 16 characters.",
+      ]);
+    });
+
+    it("should respect errorLimit for oversized input", async () => {
+      const result = await validatePassword("a".repeat(50), {
+        maxLength: 16,
+        matchingSensitivity: 5,
+        errorLimit: 1,
+        hibpCheck: false,
+      });
+      expect(result.errors).toEqual(["Matching sensitivity must be between 0 and 1."]);
+    });
+
     it("should report the maximum once when raw and trimmed input both exceed it", async () => {
       const result = await validatePassword("  " + "a".repeat(20) + "  ", {
         minLength: 8,

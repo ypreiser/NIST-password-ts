@@ -11,8 +11,13 @@ const foldOnce = (value: string): string => {
   return folded;
 };
 
+// Dotless "ı" (U+0131). Its upper case is "I", but Unicode default case folding
+// keeps "ı" distinct from "i": it is a different letter, not a case variant.
+const DOTLESS_I = "\u0131";
+
 // Repeat until stable: "ẞ" needs two rounds ("ẞ" -> "ß" -> "ss")
 const foldSymbol = (symbol: string): string => {
+  if (symbol === DOTLESS_I) return symbol;
   let current = symbol;
   for (let round = 0; round < 4; round++) {
     const next = foldOnce(current);
@@ -25,18 +30,20 @@ const foldSymbol = (symbol: string): string => {
 const ASCII_ONLY = /^[\x00-\x7f]*$/;
 
 /**
- * Case fold for caseless comparison (not for display).
+ * Unicode default case folding for caseless comparison (not for display).
  *
  * `String.prototype.toLowerCase` is not suitable on its own: it is
  * context-sensitive (Greek capital sigma becomes "ς" at the end of a word and
- * "σ" elsewhere) and it keeps distinct symbols that are case variants of each
- * other ("ß", "ẞ" and "SS"). JavaScript has no built-in Unicode case folding,
- * so this folds each code point independently through the built-in full case
- * mappings until the result is stable, then NFC-normalizes.
+ * "σ" elsewhere) and it keeps apart symbols that are case variants of each
+ * other ("ß", "ẞ" and "SS"). JavaScript has no built-in case folding and this
+ * package has no dependencies, so the fold is derived from the built-in full
+ * case mappings: each code point is mapped on its own until the result is
+ * stable, with dotless "ı" kept distinct from "i", then NFC-normalized.
  *
- * Guarantee (tested for every Unicode code point): a code point, its upper case
- * and its lower case all fold to the same string, wherever they appear, and
- * folding is idempotent. So "ς"/"σ"/"Σ" fold alike, as do "ß"/"ẞ"/"SS".
+ * The test suite checks the result against the runtime's own Unicode
+ * case-folding data (the `iu` regular expression flags) for every cased code
+ * point: two code points fold alike here exactly when Unicode simple case
+ * folding equates them. Full foldings that expand ("ß" -> "ss") go beyond that.
  */
 export function caseFold(value: string): string {
   if (ASCII_ONLY.test(value)) return value.toLowerCase();

@@ -1,5 +1,5 @@
 // src\utils\createPasswordValidator.ts
-import { validateInput } from "../validators/inputValidator";
+import { validateInput, validateOptions } from "../validators/inputValidator";
 import { blocklistValidator } from "../validators/blocklistValidator";
 import { hibpValidatorForInput } from "../validators/hibpValidator";
 import { effectiveMaxLength } from "../validators/lengthValidator";
@@ -161,12 +161,21 @@ class PasswordValidator {
       errors.push(...newErrors.slice(0, remainingLimit));
     };
 
+    // Raw size guard, before anything that scans, trims or copies the input.
+    // Same maximum as validatePassword: the default applies when none is
+    // configured. Oversized input is never trimmed, split into code points,
+    // scanned against the blocklist or hashed.
+    const maxLength = effectiveMaxLength(combinedOptions.maxLength);
+    if (maxLength && exceedsMaxLength(password, maxLength)) {
+      addErrors(validateOptions(combinedOptions));
+      addErrors([`Password must not exceed ${maxLength} characters.`]);
+      return { isValid: false, errors };
+    }
+
     // Length and blocklist checks run on the (optionally trimmed) password.
     // The breach check also covers the original input, see hibpValidatorForInput.
     const originalPassword = password;
     password = normalizePasswordInput(password, combinedOptions);
-    // Same maximum as validatePassword: the default applies when none is configured
-    const maxLength = effectiveMaxLength(combinedOptions.maxLength);
 
     // Input validation
     const inputErrors = validateInput(password, combinedOptions);
@@ -175,7 +184,7 @@ class PasswordValidator {
       return { isValid: false, errors };
     }
 
-    // Validate length
+    // Validate minimum length (the raw input is within the maximum here)
     if (
       combinedOptions.minLength &&
       getUtf8Length(password) < combinedOptions.minLength
@@ -186,12 +195,6 @@ class PasswordValidator {
       if (errors.length >= errorLimit) {
         return { isValid: false, errors };
       }
-    }
-    // The maximum also applies to the raw input, which the breach check hashes
-    if (maxLength && exceedsMaxLength(originalPassword, maxLength)) {
-      addErrors([`Password must not exceed ${maxLength} characters.`]);
-      // Already rejected: skip the expensive blocklist scan and HIBP lookup
-      return { isValid: false, errors };
     }
 
     // Blocklist validation

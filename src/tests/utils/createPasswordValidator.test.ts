@@ -164,6 +164,28 @@ describe("createPasswordValidator Tests", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it("should reject oversized input before trimming or counting it", async () => {
+    const oversized = " ".repeat(250_000) + "short" + " ".repeat(250_000);
+    const validator = new PasswordValidator({ minLength: 15, blocklist: ["short"] });
+    const trim = vi.spyOn(String.prototype, "trim");
+    const iterate = vi.spyOn(String.prototype, Symbol.iterator);
+
+    const result = await validator.validate(oversized);
+
+    const trimCalls = trim.mock.calls.length;
+    const iterateCalls = iterate.mock.calls.length;
+    trim.mockRestore();
+    iterate.mockRestore();
+
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 100000 characters."],
+    });
+    expect(trimCalls).toBe(0);
+    expect(iterateCalls).toBe(0);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("should accept a password of exactly the default maxLength", async () => {
     const validator = new PasswordValidator({ hibpCheck: false });
     expect(await validator.validate("a".repeat(100_000))).toEqual({ isValid: true, errors: [] });

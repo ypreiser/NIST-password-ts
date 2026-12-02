@@ -3,7 +3,7 @@ import { lengthValidator, effectiveMaxLength } from "./validators/lengthValidato
 import { blocklistValidator } from "./validators/blocklistValidator";
 import { hibpValidator, hibpValidatorForInput } from "./validators/hibpValidator";
 import { debouncedHibpValidator } from "./validators/debouncedHibpValidator";
-import { validateInput } from "./validators/inputValidator";
+import { validateInput, validateOptions } from "./validators/inputValidator";
 import { getUtf8Length } from "./utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "./types";
 
@@ -59,6 +59,19 @@ async function validatePassword(
 
   };
 
+  // Raw size guard, before anything that scans, trims or copies the input.
+  // Oversized input is rejected on its raw length alone: it is never trimmed,
+  // split into code points, scanned against the blocklist or hashed.
+  if (exceedsMaxLength(password, options.maxLength)) {
+    addErrors(validateOptions(options));
+    addErrors([
+      `Password must not exceed ${effectiveMaxLength(
+        options.maxLength
+      )} characters.`,
+    ]);
+    return { isValid: false, errors };
+  }
+
   // Length and blocklist checks run on the (optionally trimmed) password.
   // The breach check also covers the original input, see hibpValidatorForInput.
   const originalPassword = password;
@@ -71,22 +84,15 @@ async function validatePassword(
     return { isValid: false, errors };
   }
 
-  // Length validation. The minimum applies to the trimmed password; the
-  // maximum applies to the raw input as well, so padding never helps either way.
-  const lengthErrors = lengthValidator(
+  // Length validation. The raw input is within the maximum here, so only the
+  // minimum (which applies to the trimmed password) can still fail.
+  const lengthResult = lengthValidator(
     password,
     options.minLength,
     options.maxLength
-  ).errors;
-  const tooLong = exceedsMaxLength(originalPassword, options.maxLength);
-  const maxLengthError = `Password must not exceed ${effectiveMaxLength(
-    options.maxLength
-  )} characters.`;
-  if (tooLong && !lengthErrors.includes(maxLengthError)) {
-    lengthErrors.push(maxLengthError);
-  }
-  addErrors(lengthErrors);
-  if (errors.length >= errorLimit || tooLong) {
+  );
+  addErrors(lengthResult.errors);
+  if (errors.length >= errorLimit) {
     return { isValid: false, errors };
   }
 
