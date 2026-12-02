@@ -7,7 +7,7 @@ import { ValidationOptions } from "../types";
 
 // Passwords the mocked HIBP API reports as breached. The real API is never
 // called, so these tests do not depend on the network.
-const BREACHED_PASSWORDS = ["password", ""];
+const BREACHED_PASSWORDS = ["password", "123456", ""];
 
 describe("Password Validation", () => {
   // SHA-1 prefix -> suffixes of the breached passwords in that range
