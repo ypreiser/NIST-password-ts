@@ -1,21 +1,51 @@
 // src/validators/debouncedHibpValidator.ts
 
-import { hibpValidator, generateSHA1 } from "./hibpValidator";
+import { hibpValidatorForInput, generateSHA1 } from "./hibpValidator";
 import { createDebouncer } from "../utils/debounce";
 import { ValidationResult } from "../types";
 
-// Cache of debouncers keyed by delay value
-const debouncerCache = new Map<number, (password: string) => Promise<ValidationResult>>();
+type DebouncedHibp = (
+  password: string,
+  originalPassword: string
+) => Promise<ValidationResult>;
+
+/**
+ * A set of debouncers keyed by delay value. Calls that share a cache debounce
+ * each other, so a cache must only ever be shared by a single user/input.
+ */
+export type HibpDebouncerCache = Map<number, DebouncedHibp>;
+
+/**
+ * Error returned for a call that was replaced by a newer call with a different
+ * password before the breach check ran. The password was NOT checked, so the
+ * result is reported as invalid (fail closed) rather than borrowing the result
+ * of the newer password.
+ */
+export const HIBP_SUPERSEDED_ERROR =
+  "Breach check was superseded by a newer validation and was not completed.";
+
+// Default cache used by the functional API
+const defaultDebouncerCache: HibpDebouncerCache = new Map();
+
+/**
+ * Creates an isolated debouncer cache (e.g. one per PasswordValidator instance).
+ */
+export function createDebouncerCache(): HibpDebouncerCache {
+  return new Map();
+}
 
 /**
  * Returns a debounced HIBP validator for the given delay.
- * Reuses existing debouncers for the same delay value.
+ * Reuses existing debouncers for the same delay value within a cache.
  */
-function getDebouncer(delayMs: number): (password: string) => Promise<ValidationResult> {
-  let debouncer = debouncerCache.get(delayMs);
+function getDebouncer(delayMs: number, cache: HibpDebouncerCache): DebouncedHibp {
+  let debouncer = cache.get(delayMs);
   if (!debouncer) {
-    debouncer = createDebouncer(hibpValidator, delayMs);
-    debouncerCache.set(delayMs, debouncer);
+    debouncer = createDebouncer(hibpValidatorForInput, delayMs, () => ({
+      isValid: false,
+      errors: [HIBP_SUPERSEDED_ERROR],
+    }));
+    cache.set(delayMs, debouncer);
   }
   return debouncer;
 }
@@ -24,23 +54,35 @@ function getDebouncer(delayMs: number): (password: string) => Promise<Validation
  * Debounced wrapper around hibpValidator.
  * Groups rapid calls together and only executes after delay passes.
  *
+ * Only the most recent password is checked. A call that is replaced by a newer
+ * call with a different password resolves as invalid with
+ * {@link HIBP_SUPERSEDED_ERROR}; it never receives the newer password's result.
+ *
+ * Debouncing is intended for a single input (live validation as a user types).
+ * Calls sharing a cache supersede each other, so do not share the default cache
+ * between users on a server: leave `hibpDebounceMs` unset there, or use one
+ * `PasswordValidator` instance (which owns its own cache) per user/input.
+ *
  * @param password - Password to check
  * @param delayMs - Debounce delay in milliseconds
+ * @param cache - Debouncer cache to use. Defaults to a module-wide cache.
+ * @param originalPassword - The untrimmed input, when it differs from `password`. Both forms are checked.
  * @returns Promise resolving to validation result
  */
 export async function debouncedHibpValidator(
   password: string,
-  delayMs: number
+  delayMs: number,
+  cache: HibpDebouncerCache = defaultDebouncerCache,
+  originalPassword: string = password
 ): Promise<ValidationResult> {
-  const debouncer = getDebouncer(delayMs);
-  return debouncer(password);
+  return getDebouncer(delayMs, cache)(password, originalPassword);
 }
 
 /**
- * Clears the debouncer cache. Useful for testing.
+ * Clears the default debouncer cache. Useful for testing.
  */
 export function clearDebouncerCache(): void {
-  debouncerCache.clear();
+  defaultDebouncerCache.clear();
 }
 
 // Re-export for convenience

@@ -31,7 +31,19 @@ export function validateInput(
     return errors;
   }
 
-  // Validate options
+  errors.push(...validateOptions(options));
+  return errors;
+}
+
+/**
+ * Validates the options alone. Does not look at the password, so it is safe to
+ * call for input that is too large to process.
+ * @param {ValidationOptions} options - The validation options.
+ * @returns {string[]} - An array of error messages, empty when the options are valid.
+ */
+export function validateOptions(options: ValidationOptions): string[] {
+  const errors: string[] = [];
+
   if (
     options.minLength &&
     (typeof options.minLength !== "number" ||

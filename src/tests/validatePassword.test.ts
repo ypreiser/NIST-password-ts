@@ -1,9 +1,46 @@
 // nist-password-validator\src\tests\validatePassword.test.ts
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { validatePassword } from "../validatePassword";
+import { generateSHA1 } from "../validators/hibpValidator";
+import { clearDebouncerCache } from "../validators/debouncedHibpValidator";
 import { ValidationOptions } from "../types";
 
+// Passwords the mocked HIBP API reports as breached. The real API is never
+// called, so these tests do not depend on the network.
+const BREACHED_PASSWORDS = ["password", "123456", ""];
+
 describe("Password Validation", () => {
+  // SHA-1 prefix -> suffixes of the breached passwords in that range
+  const breachedRanges = new Map<string, string[]>();
+
+  beforeAll(async () => {
+    for (const breached of BREACHED_PASSWORDS) {
+      const sha1 = await generateSHA1(breached);
+      const prefix = sha1.substring(0, 5);
+      breachedRanges.set(prefix, [
+        ...(breachedRanges.get(prefix) ?? []),
+        sha1.substring(5),
+      ]);
+    }
+  });
+
+  beforeEach(() => {
+    clearDebouncerCache();
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      const prefix = url.substring(url.lastIndexOf("/") + 1);
+      const lines = [
+        "0018A45C4D1DEF81644B54AB7F969B88D65:3", // unrelated entry
+        "00D4F6E8FA6EECAD2A3AA415EEC418D38EC:0", // padding entry (count 0)
+        ...(breachedRanges.get(prefix) ?? []).map((suffix) => `${suffix}:12345`),
+      ];
+      return { ok: true, status: 200, text: async () => lines.join("\r\n") };
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   describe("Happy Path", () => {
     interface ValidPasswordCase {
       description: string;
@@ -59,6 +96,12 @@ describe("Password Validation", () => {
       const result = await validatePassword("validPassword123");
       expect(result.isValid).toBe(true);
       expect(result.errors).toEqual([]);
+      // HIBP is on by default and only the 5-character hash prefix is sent
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/^https:\/\/api\.pwnedpasswords\.com\/range\/[0-9A-F]{5}$/),
+        expect.anything()
+      );
     });
   });
 

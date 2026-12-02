@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased]
+
+### Security
+
+- Debounced HIBP checks no longer return another password's result. A call replaced by a newer call with a different password now resolves as invalid with "Breach check was superseded by a newer validation and was not completed."
+- `PasswordValidator` instances keep their own debounce state, so separate instances never supersede each other
+- Blocklist scan now works on Unicode code points, so emoji and other characters outside the BMP can no longer hide a blocked term
+- Blocklist comparison is NFC-normalized on both the password and the terms
+- Blocklist scan is linear in password length (was quadratic)
+- Input longer than `maxLength` is rejected on its raw length, before it is trimmed, counted, scanned against the blocklist or hashed. The maximum applies to the raw input, so whitespace padding cannot get an oversized input past it. Oversized input reports only the maximum-length error (plus any invalid-option errors)
+- `PasswordValidator` now applies the default `maxLength` (100,000) when none is configured, as `validatePassword` already did
+- Blocklist fuzzy matching uses a threshold-bounded edit distance, and a plain substring search when no edits are allowed, so long blocklist terms no longer cost a full edit-distance matrix per position
+- Blocklist comparison uses Unicode default case folding, so every case variant of a symbol matches: Greek final and medial sigma, and sharp S (`ß`, `ẞ`, `SS`). Dotless `ı` stays distinct from `i`
+
+### Fixed
+
+- `trimWhitespace` (default `true`) now applies to the minimum-length and blocklist checks; previously only the empty-password check used the trimmed value
+- With trimming on, the HIBP check covers both the trimmed password and the original input (two requests when they differ), so a breached credential is rejected whichever form the application stores
+
+---
+
 ## [3.1.0] - 2026-02-01
 
 ### Added

@@ -1,6 +1,7 @@
 // nist-password-validator\src\tests\utils\createPasswordValidator.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PasswordValidator } from "../../utils/createPasswordValidator";
+import { generateSHA1 } from "../../validators/hibpValidator";
 
 describe("createPasswordValidator Tests", () => {
   beforeEach(() => {
@@ -109,7 +110,7 @@ describe("createPasswordValidator Tests", () => {
     expect(result.errors).toHaveLength(1);
   });
 
-  it("should stop at error limit after maxLength validation", async () => {
+  it("should skip the blocklist scan once the password exceeds maxLength", async () => {
     const validator = new PasswordValidator({
       minLength: 5,
       maxLength: 10,
@@ -119,10 +120,146 @@ describe("createPasswordValidator Tests", () => {
     });
 
     const result = await validator.validate("thisisaverylongpasswordtest");
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 10 characters."],
+    });
+  });
+
+  it("should not call HIBP once the password exceeds maxLength", async () => {
+    const validator = new PasswordValidator({ maxLength: 10 });
+
+    const result = await validator.validate("thisisaverylongpassword");
+    expect(result.errors).toEqual(["Password must not exceed 10 characters."]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("should apply the default maxLength when none is configured", async () => {
+    const validator = new PasswordValidator({ blocklist: ["password"] });
+
+    const start = performance.now();
+    const result = await validator.validate("a".repeat(2_000_000));
+    const elapsed = performance.now() - start;
+
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 100000 characters."],
+    });
+    // Neither the blocklist scan nor the breach lookup runs on oversized input
+    expect(elapsed).toBeLessThan(2000);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("should not hash an oversized input whose trimmed form is within maxLength", async () => {
+    const padded = " ".repeat(200_000) + "Xq9!unbreached-long-phrase";
+    const digest = vi.spyOn(crypto.subtle, "digest");
+
+    const result = await new PasswordValidator({ minLength: 8 }).validate(padded);
+
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 100000 characters."],
+    });
+    expect(digest).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("should reject oversized input before trimming or counting it", async () => {
+    const oversized = " ".repeat(250_000) + "short" + " ".repeat(250_000);
+    const validator = new PasswordValidator({ minLength: 15, blocklist: ["short"] });
+    const trim = vi.spyOn(String.prototype, "trim");
+    const iterate = vi.spyOn(String.prototype, Symbol.iterator);
+
+    const result = await validator.validate(oversized);
+
+    const trimCalls = trim.mock.calls.length;
+    const iterateCalls = iterate.mock.calls.length;
+    trim.mockRestore();
+    iterate.mockRestore();
+
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 100000 characters."],
+    });
+    expect(trimCalls).toBe(0);
+    expect(iterateCalls).toBe(0);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("should accept a password of exactly the default maxLength", async () => {
+    const validator = new PasswordValidator({ hibpCheck: false });
+    expect(await validator.validate("a".repeat(100_000))).toEqual({ isValid: true, errors: [] });
+    expect((await validator.validate("a".repeat(100_001))).isValid).toBe(false);
+  });
+
+  it("should reject a breached credential whichever form of it is breached", async () => {
+    const padded = "  Xq9!unbreached-long-phrase  ";
+    const paddedSha1 = await generateSHA1(padded);
+    // Only the whitespace-preserving form is listed as breached
+    global.fetch = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true,
+      text: async () =>
+        url.endsWith(paddedSha1.substring(0, 5)) ? `${paddedSha1.substring(5)}:7` : "ABCDE:0",
+    }));
+
+    const result = await new PasswordValidator({ minLength: 8 }).validate(padded);
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password has been compromised in a data breach."],
+    });
+  });
+
+  it("should apply every check to the trimmed password by default", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+    const validator = new PasswordValidator({ minLength: 15 });
+
+    // 15 characters only when the surrounding whitespace is counted
+    const result = await validator.validate("       a       ");
     expect(result.isValid).toBe(false);
-    expect(result.errors).toHaveLength(2);
-    expect(result.errors[0]).toContain("Password must not exceed 10 characters.");
-    expect(result.errors[1]).toContain('Password contains a substring too similar to: "test".');
+    expect(result.errors).toContain("Password must be at least 15 characters.");
+
+    // The breach lookup covers the trimmed password ("password" => 5BAA6...)
+    // and the original input, since the application may store either one
+    vi.mocked(global.fetch).mockClear();
+    await validator.validate("  password  ", { minLength: 8 });
+    const originalSha1 = await generateSHA1("  password  ");
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledWith(
+      "https://api.pwnedpasswords.com/range/5BAA6",
+      expect.anything()
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      `https://api.pwnedpasswords.com/range/${originalSha1.substring(0, 5)}`,
+      expect.anything()
+    );
+  });
+
+  it("should keep surrounding whitespace when trimWhitespace is false", async () => {
+    const validator = new PasswordValidator({
+      minLength: 15,
+      trimWhitespace: false,
+      hibpCheck: false,
+    });
+
+    expect(await validator.validate("       a       ")).toEqual({ isValid: true, errors: [] });
+  });
+
+  it("should not let separate validator instances supersede each other's debounced checks", async () => {
+    vi.useFakeTimers();
+    try {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+      const options = { minLength: 8, hibpDebounceMs: 50 };
+      const first = new PasswordValidator(options).validate("first-user-password");
+      const second = new PasswordValidator(options).validate("second-user-password");
+
+      await vi.advanceTimersByTimeAsync(60);
+
+      expect(await first).toEqual({ isValid: true, errors: [] });
+      expect(await second).toEqual({ isValid: true, errors: [] });
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("should stop at error limit after blocklist validation", async () => {

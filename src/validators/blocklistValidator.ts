@@ -1,5 +1,9 @@
 // nist-password-validator\src\validators\blocklistValidator.ts
-import levenshteinDistance from "../utils/levenshteinDistance";
+import {
+  boundedWindowDistance,
+  createDistanceBuffers,
+} from "../utils/levenshteinDistance";
+import { caseFold } from "../utils/caseFold";
 import { getUtf8Length } from "../utils/utf8Length";
 
 /**
@@ -77,14 +81,22 @@ export function blocklistValidator(
     return { isValid: true, errors };
   }
 
-  // Preprocess blocklist into a Set for fast lookups
-  const processedBlocklistSet = new Set(
-    blocklist
-      .filter((term) => term.trim() !== "") // Remove empty strings
-      .map((term) =>
-        trimWhitespace ? term.trim().toLowerCase() : term.toLowerCase()
-      )
-  );
+  // Preprocess blocklist: folded term (used for matching) -> term as reported
+  const processedBlocklist = new Map<string, string>();
+  for (const rawTerm of blocklist) {
+    if (rawTerm.trim() === "") continue; // Skip empty strings
+    const term = trimWhitespace ? rawTerm.trim() : rawTerm;
+    const folded = caseFold(term);
+    if (!processedBlocklist.has(folded)) {
+      processedBlocklist.set(folded, term.toLowerCase());
+    }
+  }
+
+  // Fold the password ONCE and split it into Unicode code points. All window
+  // offsets below are code point offsets, never UTF-16 offsets, so characters
+  // outside the BMP (emoji etc.) cannot shift a blocked term out of the windows.
+  const foldedPassword = caseFold(password);
+  const passwordSymbols = [...foldedPassword];
 
   // Helper: Calculate fuzzy tolerance
   const calculateFuzzyTolerance = (term: string) => {
@@ -100,24 +112,34 @@ export function blocklistValidator(
     );
   };
 
-  // Helper: Check if a password substring matches a blocklist term
+  // Helper: Check if a password substring matches a (folded) blocklist term
   const isTermBlocked = (blockedWord: string): boolean => {
     const fuzzyTolerance = calculateFuzzyTolerance(blockedWord);
+    const termSymbols = [...blockedWord];
+    const termLength = termSymbols.length;
 
-    // Use Set for exact matching when bypassing fuzzy matching for short terms
-    if (getUtf8Length(blockedWord) <= fuzzyTolerance) {
-      return processedBlocklistSet.has(blockedWord.toLowerCase());
+    // Use the blocklist itself for exact matching when bypassing fuzzy matching for short terms
+    if (termLength <= fuzzyTolerance) {
+      return processedBlocklist.has(blockedWord);
     }
 
-    for (
-      let i = 0;
-      i <= getUtf8Length(password) - getUtf8Length(blockedWord);
-      i++
-    ) {
-      const substring = password
-        .substring(i, i + getUtf8Length(blockedWord))
-        .toLowerCase();
-      const distance = levenshteinDistance(substring, blockedWord);
+    // No edits allowed: a plain substring search is exact and linear
+    if (fuzzyTolerance === 0) {
+      return foldedPassword.includes(blockedWord);
+    }
+
+    // Threshold-bounded edit distance: O(termLength * tolerance) per window.
+    // The work buffers are allocated once per term and reused by every window.
+    const buffers = createDistanceBuffers(termLength);
+    const lastStart = passwordSymbols.length - termLength;
+    for (let i = 0; i <= lastStart; i++) {
+      const distance = boundedWindowDistance(
+        passwordSymbols,
+        i,
+        termSymbols,
+        fuzzyTolerance,
+        buffers
+      );
       if (distance <= fuzzyTolerance) {
         return true;
       }
@@ -126,8 +148,8 @@ export function blocklistValidator(
   };
 
   // Validate against blocklist with early exit on error limit
-  for (const term of processedBlocklistSet) {
-    if (isTermBlocked(term)) {
+  for (const [foldedTerm, term] of processedBlocklist) {
+    if (isTermBlocked(foldedTerm)) {
       errors.push(`Password contains a substring too similar to: "${term}".`);
       if (errors.length >= errorLimit) {
         break; // Stop further checks when error limit is reached

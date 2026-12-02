@@ -135,7 +135,7 @@ describe("blocklistValidator", () => {
 
   describe("Edge Cases", () => {
     it("should bypass fuzzy matching for short terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "default");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
 
       const password = "testab";
       const shortTerm = "ab";
@@ -148,7 +148,7 @@ describe("blocklistValidator", () => {
     });
 
     it("should use fuzzy matching for longer terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "default");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
 
       const password = "testlongerterm";
       const longTerm = "longerterm";
@@ -190,6 +190,144 @@ describe("blocklistValidator", () => {
         expect(result.isValid).toBe(false);
         expect(result.errors[0]).toContain(term);
       });
+    });
+  });
+
+  describe("Unicode offsets and normalization", () => {
+    it("should detect a blocked term that follows characters outside the BMP", () => {
+      // Each emoji is 1 code point but 2 UTF-16 units; the term must still be scanned
+      const emojiPrefixed = "😀".repeat(12) + "password";
+      expect(blocklistValidator(emojiPrefixed, ["password"])).toEqual({
+        isValid: false,
+        errors: ['Password contains a substring too similar to: "password".'],
+      });
+    });
+
+    it("should detect a blocked term surrounded by emoji", () => {
+      const result = blocklistValidator("🔑🔑🔑qwerty🔑🔑🔑", ["qwerty"]);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should detect a blocked term made of astral characters", () => {
+      const result = blocklistValidator("abc😀😀😀😀def", ["😀😀😀😀"]);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should not report a term that only an emoji-shifted window would match", () => {
+      const result = blocklistValidator("😀".repeat(12) + "correcthorse", ["password"]);
+      expect(result).toEqual({ isValid: true, errors: [] });
+    });
+
+    it("should match regardless of Unicode normalization form", () => {
+      const nfd = "cafe\u0301 society"; // "e" + combining acute accent
+      const nfc = "caf\u00e9 society"; // precomposed "é"
+      const options = { matchingSensitivity: 0 };
+      expect(blocklistValidator(nfd, [nfc], options).isValid).toBe(false);
+      expect(blocklistValidator(nfc, [nfd], options).isValid).toBe(false);
+    });
+  });
+
+  describe("Case folding", () => {
+    // "ΟΔΟΣ" lowercases to "οδος" (final sigma) on its own, but to "οδοσ..."
+    // (medial sigma) when more letters follow it inside a password.
+    const exact = { matchingSensitivity: 0 };
+
+    it("should match a term ending in sigma that is followed by more letters", () => {
+      const result = blocklistValidator("ΟΔΟΣΑΒΓ123", ["ΟΔΟΣ"], exact);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should match final and medial sigma in either direction", () => {
+      expect(blocklistValidator("οδοσαβγ123", ["οδος"], exact).isValid).toBe(false);
+      expect(blocklistValidator("xxοδοςxx", ["ΟΔΟΣ"], exact).isValid).toBe(false);
+      expect(blocklistValidator("xxΟΔΟΣ", ["οδοσ"], exact).isValid).toBe(false);
+    });
+
+    it("should match sigma terms with fuzzy matching enabled", () => {
+      const result = blocklistValidator("ΚΩΔΙΚΟΣΜΟΥ2024", ["κωδικος"]);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should match case-insensitively where one letter folds to several", () => {
+      expect(blocklistValidator("meineSTRASSE12", ["straße"], exact).isValid).toBe(false);
+      expect(blocklistValidator("meinestraße12", ["STRASSE"], exact).isValid).toBe(false);
+    });
+
+    it("should match every case variant of sharp S", () => {
+      // "ß" (U+00DF), capital "ẞ" (U+1E9E) and "SS" are case variants of each other
+      const variants = ["straße", "STRAẞE", "STRASSE", "strasse", "Straße"];
+      for (const term of variants) {
+        for (const typed of variants) {
+          const result = blocklistValidator(`meine${typed}12`, [term], exact);
+          expect(result.isValid, `${typed} vs ${term}`).toBe(false);
+        }
+      }
+    });
+
+    it("should keep dotless i and i distinct in exact matching", () => {
+      // "ı" (U+0131) is a different letter from "i", not a case variant of it
+      expect(blocklistValidator("xxkızılxx", ["kizil"], exact)).toEqual({ isValid: true, errors: [] });
+      expect(blocklistValidator("xxkizilxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
+      expect(blocklistValidator("xxKIZILxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
+      // Each still matches itself, in any case
+      expect(blocklistValidator("xxkızılxx", ["kızıl"], exact).isValid).toBe(false);
+      expect(blocklistValidator("xxKIZILxx", ["kizil"], exact).isValid).toBe(false);
+    });
+
+    it("should keep reporting the term as configured, in lower case", () => {
+      const result = blocklistValidator("xxPASSWORDxx", ["  PassWord "], exact);
+      expect(result.errors).toEqual([
+        'Password contains a substring too similar to: "password".',
+      ]);
+    });
+
+    it("should not match unrelated Greek text", () => {
+      const result = blocklistValidator("καλημερακοσμε", ["οδος"], exact);
+      expect(result).toEqual({ isValid: true, errors: [] });
+    });
+  });
+
+  describe("Exact matching (tolerance 0)", () => {
+    it("should find the term with a substring search, without edit distance", () => {
+      const spy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
+      spy.mockClear(); // earlier tests spy on the same function
+      const result = blocklistValidator("xx-hunter2-xx", ["hunter2"], { matchingSensitivity: 0 });
+      expect(result.isValid).toBe(false);
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it("should not match a near miss", () => {
+      const result = blocklistValidator("xx-hunter3-xx", ["hunter2"], { matchingSensitivity: 0 });
+      expect(result).toEqual({ isValid: true, errors: [] });
+    });
+  });
+
+  describe("Performance", () => {
+    it("should scan a maximum-length password in linear time", () => {
+      const password = "a".repeat(100_000);
+      const start = performance.now();
+      const result = blocklistValidator(password, ["password", "qwertyuiop"]);
+      const elapsed = performance.now() - start;
+
+      expect(result.isValid).toBe(true);
+      // The previous quadratic scan needed about a minute per term here
+      expect(elapsed).toBeLessThan(5000);
+    });
+
+    it("should bound the work for long blocklist terms", { timeout: 20_000 }, () => {
+      // Every second window matches the first 598 symbols of the term and then
+      // exceeds the tolerance (5) in the tail, so no window can stop early.
+      const term = "ab".repeat(299) + "cdefghi";
+      const password = "ab".repeat(10_000);
+      const start = performance.now();
+      const result = blocklistValidator(password, [term]);
+      const elapsed = performance.now() - start;
+
+      expect(result.isValid).toBe(true);
+      // A full edit-distance matrix per window is ~3.6 billion cell updates
+      // here (over a minute); the bounded scan takes about a second.
+      expect(elapsed).toBeLessThan(10_000);
     });
   });
 });

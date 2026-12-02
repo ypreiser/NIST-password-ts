@@ -1,8 +1,13 @@
 // src\utils\createPasswordValidator.ts
-import { validateInput } from "../validators/inputValidator";
+import { validateInput, validateOptions } from "../validators/inputValidator";
 import { blocklistValidator } from "../validators/blocklistValidator";
-import { hibpValidator } from "../validators/hibpValidator";
-import { debouncedHibpValidator } from "../validators/debouncedHibpValidator";
+import { hibpValidatorForInput } from "../validators/hibpValidator";
+import { effectiveMaxLength } from "../validators/lengthValidator";
+import {
+  debouncedHibpValidator,
+  createDebouncerCache,
+} from "../validators/debouncedHibpValidator";
+import { normalizePasswordInput, exceedsMaxLength } from "../validatePassword";
 import { getUtf8Length } from "../utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "../types";
 
@@ -59,6 +64,8 @@ import { ValidationOptions, ValidationResult } from "../types";
  */
 class PasswordValidator {
   private options: ValidationOptions;
+  // Debounce state is per instance so separate validators never supersede each other
+  private hibpDebouncers = createDebouncerCache();
 
   /**
    * Creates a new PasswordValidator instance with the specified options.
@@ -154,6 +161,22 @@ class PasswordValidator {
       errors.push(...newErrors.slice(0, remainingLimit));
     };
 
+    // Raw size guard, before anything that scans, trims or copies the input.
+    // Same maximum as validatePassword: the default applies when none is
+    // configured. Oversized input is never trimmed, split into code points,
+    // scanned against the blocklist or hashed.
+    const maxLength = effectiveMaxLength(combinedOptions.maxLength);
+    if (maxLength && exceedsMaxLength(password, maxLength)) {
+      addErrors(validateOptions(combinedOptions));
+      addErrors([`Password must not exceed ${maxLength} characters.`]);
+      return { isValid: false, errors };
+    }
+
+    // Length and blocklist checks run on the (optionally trimmed) password.
+    // The breach check also covers the original input, see hibpValidatorForInput.
+    const originalPassword = password;
+    password = normalizePasswordInput(password, combinedOptions);
+
     // Input validation
     const inputErrors = validateInput(password, combinedOptions);
     addErrors(inputErrors);
@@ -161,24 +184,13 @@ class PasswordValidator {
       return { isValid: false, errors };
     }
 
-    // Validate length
+    // Validate minimum length (the raw input is within the maximum here)
     if (
       combinedOptions.minLength &&
       getUtf8Length(password) < combinedOptions.minLength
     ) {
       addErrors([
         `Password must be at least ${combinedOptions.minLength} characters.`,
-      ]);
-      if (errors.length >= errorLimit) {
-        return { isValid: false, errors };
-      }
-    }
-    if (
-      combinedOptions.maxLength &&
-      getUtf8Length(password) > combinedOptions.maxLength
-    ) {
-      addErrors([
-        `Password must not exceed ${combinedOptions.maxLength} characters.`,
       ]);
       if (errors.length >= errorLimit) {
         return { isValid: false, errors };
@@ -207,8 +219,13 @@ class PasswordValidator {
     // HIBP validation
     if (combinedOptions.hibpCheck !== false) {
       const hibpResult = combinedOptions.hibpDebounceMs
-        ? await debouncedHibpValidator(password, combinedOptions.hibpDebounceMs)
-        : await hibpValidator(password);
+        ? await debouncedHibpValidator(
+            password,
+            combinedOptions.hibpDebounceMs,
+            this.hibpDebouncers,
+            originalPassword
+          )
+        : await hibpValidatorForInput(password, originalPassword);
       addErrors(hibpResult.errors);
     }
 

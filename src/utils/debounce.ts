@@ -1,22 +1,34 @@
 // src/utils/debounce.ts
 
+type PendingCall<T, A extends unknown[]> = {
+  args: A;
+  resolve: (value: T) => void;
+  reject: (error: unknown) => void;
+};
+
+const sameArgs = (a: unknown[], b: unknown[]): boolean =>
+  a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+
 /**
  * Creates a debounced version of an async function.
- * Cancels pending calls when new ones arrive.
+ *
+ * Only the last call in a burst is executed. Earlier calls made with the SAME
+ * arguments share its result. Earlier calls made with DIFFERENT arguments are
+ * settled with `onSuperseded(...theirArgs)` and never receive a result that was
+ * computed for someone else's arguments.
  *
  * @param fn - The async function to debounce
  * @param delay - Delay in milliseconds
+ * @param onSuperseded - Produces the value for a call that was replaced by a newer call with different arguments
  * @returns Debounced function that returns a promise
  */
 export function createDebouncer<T, A extends unknown[]>(
   fn: (...args: A) => Promise<T>,
-  delay: number
+  delay: number,
+  onSuperseded: (...args: A) => T
 ): (...args: A) => Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  let pendingResolvers: Array<{
-    resolve: (value: T) => void;
-    reject: (error: unknown) => void;
-  }> = [];
+  let pendingCalls: PendingCall<T, A>[] = [];
 
   return (...args: A): Promise<T> => {
     return new Promise((resolve, reject) => {
@@ -25,20 +37,31 @@ export function createDebouncer<T, A extends unknown[]>(
         clearTimeout(timeoutId);
       }
 
-      // Add this caller to pending resolvers
-      pendingResolvers.push({ resolve, reject });
+      // Settle earlier callers whose arguments differ from this call: the
+      // result of this call does not apply to them.
+      pendingCalls = pendingCalls.filter((call) => {
+        if (sameArgs(call.args, args)) return true;
+        try {
+          call.resolve(onSuperseded(...call.args));
+        } catch (error) {
+          call.reject(error);
+        }
+        return false;
+      });
+
+      pendingCalls.push({ args, resolve, reject });
 
       // Set new timeout
       timeoutId = setTimeout(async () => {
-        const resolversToNotify = pendingResolvers;
-        pendingResolvers = [];
+        const callsToNotify = pendingCalls;
+        pendingCalls = [];
         timeoutId = null;
 
         try {
           const result = await fn(...args);
-          resolversToNotify.forEach(({ resolve }) => resolve(result));
+          callsToNotify.forEach((call) => call.resolve(result));
         } catch (error) {
-          resolversToNotify.forEach(({ reject }) => reject(error));
+          callsToNotify.forEach((call) => call.reject(error));
         }
       }, delay);
     });

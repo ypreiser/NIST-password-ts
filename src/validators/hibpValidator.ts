@@ -88,6 +88,32 @@ export async function hibpValidator(
 }
 
 /**
+ * Breach check for a password that validation has trimmed.
+ *
+ * The application may store either form of the credential: the trimmed
+ * password or the original input. Both are checked (one request when they are
+ * identical), so a breached credential is rejected whichever one is stored.
+ *
+ * @param {string} password - The password as validated (possibly trimmed).
+ * @param {string} [originalPassword=password] - The password exactly as supplied.
+ * @returns {Promise<ValidationResult>} - Combined result; invalid if either form fails.
+ */
+export async function hibpValidatorForInput(
+  password: string,
+  originalPassword: string = password
+): Promise<ValidationResult> {
+  if (originalPassword === password) {
+    return hibpValidator(password);
+  }
+  const results = await Promise.all([
+    hibpValidator(password),
+    hibpValidator(originalPassword),
+  ]);
+  const errors = [...new Set(results.flatMap((result) => result.errors))];
+  return { isValid: errors.length === 0, errors };
+}
+
+/**
  * Generates a SHA-1 hash for the given password.
  * @param {string} password - The password to hash.
  * @returns {Promise<string>} - The SHA-1 hash of the password.
