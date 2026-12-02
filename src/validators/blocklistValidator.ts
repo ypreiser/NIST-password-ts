@@ -1,25 +1,10 @@
 // nist-password-validator\src\validators\blocklistValidator.ts
-import { boundedWindowDistance } from "../utils/levenshteinDistance";
+import {
+  boundedWindowDistance,
+  createDistanceBuffers,
+} from "../utils/levenshteinDistance";
+import { caseFold } from "../utils/caseFold";
 import { getUtf8Length } from "../utils/utf8Length";
-
-/**
- * Context-free case fold used for blocklist comparison.
- *
- * `String.prototype.toLowerCase` is context-sensitive (Greek capital sigma
- * becomes "ς" at the end of a word and "σ" elsewhere), so lowercasing a whole
- * password can disagree with lowercasing a term on its own. Folding each code
- * point independently (upper, then lower) gives the same result for a symbol
- * wherever it appears, and maps "ς" and "σ" to the same symbol.
- */
-function foldForComparison(value: string): string {
-  let folded = "";
-  for (const symbol of value.normalize("NFC")) {
-    for (const upper of symbol.toUpperCase()) {
-      folded += upper.toLowerCase();
-    }
-  }
-  return folded.normalize("NFC");
-}
 
 /**
  * Validates a password against a blocklist, allowing for fuzzy matching.
@@ -101,7 +86,7 @@ export function blocklistValidator(
   for (const rawTerm of blocklist) {
     if (rawTerm.trim() === "") continue; // Skip empty strings
     const term = trimWhitespace ? rawTerm.trim() : rawTerm;
-    const folded = foldForComparison(term);
+    const folded = caseFold(term);
     if (!processedBlocklist.has(folded)) {
       processedBlocklist.set(folded, term.toLowerCase());
     }
@@ -110,7 +95,7 @@ export function blocklistValidator(
   // Fold the password ONCE and split it into Unicode code points. All window
   // offsets below are code point offsets, never UTF-16 offsets, so characters
   // outside the BMP (emoji etc.) cannot shift a blocked term out of the windows.
-  const foldedPassword = foldForComparison(password);
+  const foldedPassword = caseFold(password);
   const passwordSymbols = [...foldedPassword];
 
   // Helper: Calculate fuzzy tolerance
@@ -143,14 +128,17 @@ export function blocklistValidator(
       return foldedPassword.includes(blockedWord);
     }
 
-    // Threshold-bounded edit distance: O(termLength * tolerance) per window
+    // Threshold-bounded edit distance: O(termLength * tolerance) per window.
+    // The work buffers are allocated once per term and reused by every window.
+    const buffers = createDistanceBuffers(termLength);
     const lastStart = passwordSymbols.length - termLength;
     for (let i = 0; i <= lastStart; i++) {
       const distance = boundedWindowDistance(
         passwordSymbols,
         i,
         termSymbols,
-        fuzzyTolerance
+        fuzzyTolerance,
+        buffers
       );
       if (distance <= fuzzyTolerance) {
         return true;

@@ -150,6 +150,20 @@ describe("createPasswordValidator Tests", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it("should not hash an oversized input whose trimmed form is within maxLength", async () => {
+    const padded = " ".repeat(200_000) + "Xq9!unbreached-long-phrase";
+    const digest = vi.spyOn(crypto.subtle, "digest");
+
+    const result = await new PasswordValidator({ minLength: 8 }).validate(padded);
+
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 100000 characters."],
+    });
+    expect(digest).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("should accept a password of exactly the default maxLength", async () => {
     const validator = new PasswordValidator({ hibpCheck: false });
     expect(await validator.validate("a".repeat(100_000))).toEqual({ isValid: true, errors: [] });

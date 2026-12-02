@@ -44,10 +44,23 @@ describe("validatePassword hardening", () => {
       });
     });
 
-    it("should not count leading/trailing whitespace towards maxLength", async () => {
+    it("should count the raw input towards maxLength, padding included", async () => {
+      // The trimmed password fits, but the input that would be hashed does not
       const result = await validatePassword("   12345678   ", {
         minLength: 8,
         maxLength: 8,
+        hibpCheck: false,
+      });
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Password must not exceed 8 characters."],
+      });
+    });
+
+    it("should accept padding while the raw input stays within maxLength", async () => {
+      const result = await validatePassword("   12345678   ", {
+        minLength: 8,
+        maxLength: 14,
         hibpCheck: false,
       });
       expect(result).toEqual({ isValid: true, errors: [] });
@@ -56,7 +69,7 @@ describe("validatePassword hardening", () => {
     it("should keep inner whitespace", async () => {
       const result = await validatePassword("  correct horse battery  ", {
         minLength: 21,
-        maxLength: 21,
+        maxLength: 25,
         hibpCheck: false,
       });
       expect(result).toEqual({ isValid: true, errors: [] });
@@ -171,6 +184,38 @@ describe("validatePassword hardening", () => {
       expect(result.errors).toEqual(["Password must not exceed 100000 characters."]);
       expect(elapsed).toBeLessThan(2000);
       expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("should not hash an oversized input whose trimmed form is within maxLength", async () => {
+      // 2,000,000 characters of padding around a short password
+      const padded = " ".repeat(1_000_000) + "Xq9!unbreached-long-phrase" + " ".repeat(1_000_000);
+      const digest = vi.spyOn(crypto.subtle, "digest");
+
+      const result = await validatePassword(padded, { minLength: 8 });
+
+      expect(result).toEqual({
+        isValid: false,
+        errors: ["Password must not exceed 100000 characters."],
+      });
+      expect(digest).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("should report the maximum once when raw and trimmed input both exceed it", async () => {
+      const result = await validatePassword("  " + "a".repeat(20) + "  ", {
+        minLength: 8,
+        maxLength: 16,
+        hibpCheck: false,
+      });
+      expect(result.errors).toEqual(["Password must not exceed 16 characters."]);
+    });
+
+    it("should count astral characters as one when comparing with maxLength", async () => {
+      // 10 code points but 20 UTF-16 units
+      const emoji = "😀".repeat(10);
+      const options = { minLength: 8, hibpCheck: false };
+      expect((await validatePassword(emoji, { ...options, maxLength: 10 })).isValid).toBe(true);
+      expect((await validatePassword(emoji, { ...options, maxLength: 9 })).isValid).toBe(false);
     });
 
     it("should still scan the blocklist for a password of exactly maxLength", async () => {

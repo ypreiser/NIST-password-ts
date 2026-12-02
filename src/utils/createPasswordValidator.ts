@@ -187,7 +187,8 @@ class PasswordValidator {
         return { isValid: false, errors };
       }
     }
-    if (maxLength && exceedsMaxLength(password, maxLength)) {
+    // The maximum also applies to the raw input, which the breach check hashes
+    if (maxLength && exceedsMaxLength(originalPassword, maxLength)) {
       addErrors([`Password must not exceed ${maxLength} characters.`]);
       // Already rejected: skip the expensive blocklist scan and HIBP lookup
       return { isValid: false, errors };

@@ -35,14 +35,31 @@ export function levenshteinDistanceOfSymbols(
   return previousRow[shorter.length];
 }
 
+/** Reusable work buffers for {@link boundedWindowDistance}. */
+export type DistanceBuffers = { previous: Int32Array; current: Int32Array };
+
+/**
+ * Allocates work buffers for terms of up to `termLength` symbols. Create them
+ * once per term and pass them to every {@link boundedWindowDistance} call.
+ */
+export function createDistanceBuffers(termLength: number): DistanceBuffers {
+  return {
+    previous: new Int32Array(termLength + 1),
+    current: new Int32Array(termLength + 1),
+  };
+}
+
 /**
  * Threshold-bounded Levenshtein distance between `term` and the window of
  * `text` that starts at `start` and has the same length as `term`.
  *
- * Only cells within `maxDistance` of the diagonal are computed and the scan
- * stops as soon as no cell in a row can stay within the threshold, so the cost
- * is O(term.length * maxDistance) instead of O(term.length ^ 2).
+ * Only cells within `maxDistance` of the diagonal are initialized and computed,
+ * and the scan stops as soon as no cell in a row can stay within the threshold.
+ * The cost is O(rows visited * maxDistance), at most O(term.length *
+ * maxDistance), and no memory is allocated when `buffers` is supplied.
  *
+ * @param buffers - Work buffers from {@link createDistanceBuffers}, sized for at
+ * least `term.length`. Their previous contents are irrelevant.
  * @returns The exact distance when it is <= maxDistance, otherwise a value
  * greater than maxDistance (the exact distance is not computed).
  */
@@ -50,23 +67,30 @@ export function boundedWindowDistance(
   text: readonly string[],
   start: number,
   term: readonly string[],
-  maxDistance: number
+  maxDistance: number,
+  buffers: DistanceBuffers = createDistanceBuffers(term.length)
 ): number {
   const length = term.length;
-  const limit = Math.floor(maxDistance);
-  if (!(limit >= 0)) return Infinity; // negative or NaN threshold: nothing matches
+  if (!(maxDistance >= 0)) return Infinity; // negative or NaN threshold: nothing matches
   if (length === 0) return 0;
+  // Equal-length sequences are never more than `length` edits apart
+  const limit = Math.min(Math.floor(maxDistance), length);
+
   const tooFar = limit + 1;
-  let previousRow: number[] = new Array(length + 1);
-  let currentRow: number[] = new Array(length + 1);
-  for (let j = 0; j <= length; j++) {
-    previousRow[j] = j <= limit ? j : tooFar;
+  let previousRow = buffers.previous;
+  let currentRow = buffers.current;
+
+  // Row 0, active band only: columns 0..limit, plus one "too far" guard cell
+  for (let j = 0; j <= limit; j++) {
+    previousRow[j] = j;
   }
+  if (limit < length) previousRow[limit + 1] = tooFar;
 
   for (let i = 1; i <= length; i++) {
     const from = Math.max(1, i - limit);
     const to = Math.min(length, i + limit);
-    // Cells just outside the band count as "too far"
+    // Guard cells just outside the band count as "too far". Every cell read
+    // below was written during this call, so stale buffer contents never leak.
     currentRow[from - 1] = from === 1 && i <= limit ? i : tooFar;
     if (to < length) currentRow[to + 1] = tooFar;
 

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import levenshteinDistance, {
   boundedWindowDistance,
+  createDistanceBuffers,
   levenshteinDistanceOfSymbols,
 } from '../../utils/levenshteinDistance';
 
@@ -79,6 +80,10 @@ describe('boundedWindowDistance', () => {
     const randomSymbols = (length: number) =>
       Array.from({ length }, () => 'abc'[random(3)]);
 
+    const sharedBuffers = createDistanceBuffers(12);
+    sharedBuffers.previous.fill(-7);
+    sharedBuffers.current.fill(-7);
+
     for (let round = 0; round < 3000; round++) {
       const termLength = 1 + random(12);
       const term = randomSymbols(termLength);
@@ -87,7 +92,9 @@ describe('boundedWindowDistance', () => {
       const threshold = random(termLength + 2);
 
       const exact = levenshteinDistanceOfSymbols(text.slice(start, start + termLength), term);
-      const bounded = boundedWindowDistance(text, start, term, threshold);
+      // One shared, never-cleared pair of buffers: stale contents must not matter
+      const bounded = boundedWindowDistance(text, start, term, threshold, sharedBuffers);
+      expect(boundedWindowDistance(text, start, term, threshold)).toBe(bounded);
 
       if (exact <= threshold) {
         expect(bounded).toBe(exact);
@@ -95,5 +102,26 @@ describe('boundedWindowDistance', () => {
         expect(bounded).toBeGreaterThan(threshold);
       }
     }
+  });
+
+  it('should only touch the active band of the buffers', () => {
+    const term = [...'abcdefghijklmnopqrstuvwxyz0123456789'];
+    const text = [...'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ'];
+    const buffers = createDistanceBuffers(term.length);
+    buffers.previous.fill(-7);
+    buffers.current.fill(-7);
+
+    // Nothing matches, so the scan stops after a few rows
+    expect(boundedWindowDistance(text, 0, term, 2, buffers)).toBeGreaterThan(2);
+
+    // Cells far outside the band (threshold 2) were never initialized
+    expect(buffers.previous[term.length]).toBe(-7);
+    expect(buffers.current[term.length]).toBe(-7);
+    expect(buffers.previous[10]).toBe(-7);
+  });
+
+  it('should clamp a threshold larger than the term length', () => {
+    expect(boundedWindowDistance([...'abc'], 0, [...'xyz'], 1000)).toBe(3);
+    expect(boundedWindowDistance([...'abc'], 0, [...'xyz'], Infinity)).toBe(3);
   });
 });

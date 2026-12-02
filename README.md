@@ -233,7 +233,8 @@ const result2 = await validatePassword("  mypassword  ", {
 });
 ```
 
-- Length and blocklist checks use the trimmed password.
+- The minimum length and the blocklist check use the trimmed password, so padding does not help reach `minLength`.
+- The maximum length applies to the input as given, padding included, so an oversized input is rejected before any further work.
 - The HIBP check covers both the trimmed password and the original input (two requests when they differ), because your application may store either one.
 - Store and verify the same form consistently: if you rely on trimming, trim at signup and at login.
 

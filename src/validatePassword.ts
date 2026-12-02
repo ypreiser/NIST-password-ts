@@ -21,12 +21,22 @@ export function normalizePasswordInput(
 }
 
 /**
- * True when the password is longer than the effective maximum (the configured
+ * True when the input is longer than the effective maximum (the configured
  * `maxLength`, or the default). Such a password is already rejected, so the
  * expensive checks (blocklist scan, HIBP) are skipped.
+ *
+ * Callers pass the RAW input, before trimming: every later step that touches
+ * the raw input (the HIBP check hashes it) is then bounded by `maxLength`, and
+ * whitespace padding cannot be used to get an oversized input past the check.
  */
 export function exceedsMaxLength(password: string, maxLength?: number): boolean {
-  return getUtf8Length(password) > effectiveMaxLength(maxLength);
+  if (typeof password !== "string") return false;
+  const max = effectiveMaxLength(maxLength);
+  // UTF-16 length is between 1x and 2x the code point count, which settles
+  // most cases without splitting a huge string into code points.
+  if (password.length <= max) return false;
+  if (password.length > 2 * max) return true;
+  return getUtf8Length(password) > max;
 }
 
 /**
@@ -61,17 +71,22 @@ async function validatePassword(
     return { isValid: false, errors };
   }
 
-  // Length validation
-  const lengthResult = lengthValidator(
+  // Length validation. The minimum applies to the trimmed password; the
+  // maximum applies to the raw input as well, so padding never helps either way.
+  const lengthErrors = lengthValidator(
     password,
     options.minLength,
     options.maxLength
-  );
-  addErrors(lengthResult.errors);
-  if (
-    errors.length >= errorLimit ||
-    exceedsMaxLength(password, options.maxLength)
-  ) {
+  ).errors;
+  const tooLong = exceedsMaxLength(originalPassword, options.maxLength);
+  const maxLengthError = `Password must not exceed ${effectiveMaxLength(
+    options.maxLength
+  )} characters.`;
+  if (tooLong && !lengthErrors.includes(maxLengthError)) {
+    lengthErrors.push(maxLengthError);
+  }
+  addErrors(lengthErrors);
+  if (errors.length >= errorLimit || tooLong) {
     return { isValid: false, errors };
   }
 

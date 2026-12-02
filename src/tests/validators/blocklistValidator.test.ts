@@ -253,6 +253,17 @@ describe("blocklistValidator", () => {
       expect(blocklistValidator("meinestraße12", ["STRASSE"], exact).isValid).toBe(false);
     });
 
+    it("should match every case variant of sharp S", () => {
+      // "ß" (U+00DF), capital "ẞ" (U+1E9E) and "SS" are case variants of each other
+      const variants = ["straße", "STRAẞE", "STRASSE", "strasse", "Straße"];
+      for (const term of variants) {
+        for (const typed of variants) {
+          const result = blocklistValidator(`meine${typed}12`, [term], exact);
+          expect(result.isValid, `${typed} vs ${term}`).toBe(false);
+        }
+      }
+    });
+
     it("should keep reporting the term as configured, in lower case", () => {
       const result = blocklistValidator("xxPASSWORDxx", ["  PassWord "], exact);
       expect(result.errors).toEqual([
