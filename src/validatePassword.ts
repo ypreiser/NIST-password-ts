@@ -4,7 +4,29 @@ import { blocklistValidator } from "./validators/blocklistValidator";
 import { hibpValidator } from "./validators/hibpValidator";
 import { debouncedHibpValidator } from "./validators/debouncedHibpValidator";
 import { validateInput } from "./validators/inputValidator";
+import { getUtf8Length } from "./utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "./types";
+
+/**
+ * Returns the password that the validators should actually inspect: with
+ * leading/trailing whitespace removed unless `trimWhitespace` is `false`.
+ */
+export function normalizePasswordInput(
+  password: string,
+  options: ValidationOptions
+): string {
+  return typeof password === "string" && options.trimWhitespace !== false
+    ? password.trim()
+    : password;
+}
+
+/**
+ * True when the password is longer than the configured maximum. Such a password
+ * is already rejected, so the expensive checks (blocklist scan, HIBP) are skipped.
+ */
+export function exceedsMaxLength(password: string, maxLength = 100000): boolean {
+  return getUtf8Length(password) > maxLength;
+}
 
 /**
  * Validates a password against various criteria including length, blocklist, and breach checks.
@@ -26,6 +48,9 @@ async function validatePassword(
 
   };
 
+  // Every check below runs on the same (optionally trimmed) password
+  password = normalizePasswordInput(password, options);
+
   // Input validation
   const inputErrors = validateInput(password, options);
   addErrors(inputErrors);
@@ -40,7 +65,10 @@ async function validatePassword(
     options.maxLength
   );
   addErrors(lengthResult.errors);
-  if (errors.length >= errorLimit) {
+  if (
+    errors.length >= errorLimit ||
+    exceedsMaxLength(password, options.maxLength)
+  ) {
     return { isValid: false, errors };
   }
 

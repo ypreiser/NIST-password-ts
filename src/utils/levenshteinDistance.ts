@@ -1,27 +1,25 @@
-export default function levenshteinDistance(a: string, b: string): number {
-  // Normalize and split into array of grapheme clusters.
-  const normalizeAndSplit = (str: string): string[] => [...str.normalize('NFC')];
+/**
+ * Levenshtein distance between two sequences of already-split symbols
+ * (e.g. Unicode code points). No normalization is applied.
+ */
+export function levenshteinDistanceOfSymbols(
+  a: readonly string[],
+  b: readonly string[]
+): number {
+  // Early returns if one of the sequences is empty.
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
 
-  let aArray = normalizeAndSplit(a);
-  let bArray = normalizeAndSplit(b);
+  // To optimize memory, ensure that `shorter` is the shorter sequence.
+  const [longer, shorter] = a.length < b.length ? [b, a] : [a, b];
 
-  // Early returns if one of the strings is empty.
-  if (aArray.length === 0) return bArray.length;
-  if (bArray.length === 0) return aArray.length;
+  const previousRow: number[] = Array.from({ length: shorter.length + 1 }, (_, j) => j);
+  const currentRow: number[] = new Array(shorter.length + 1);
 
-  // To optimize memory, ensure that bArray is the shorter array.
-  if (aArray.length < bArray.length) {
-    [aArray, bArray] = [bArray, aArray];
-  }
-
-  const previousRow: number[] = Array.from({ length: bArray.length + 1 }, (_, j) => j);
-  const currentRow: number[] = new Array(bArray.length + 1);
-
-  // Iterate through each character in aArray.
-  for (let i = 1; i <= aArray.length; i++) {
+  for (let i = 1; i <= longer.length; i++) {
     currentRow[0] = i;
-    for (let j = 1; j <= bArray.length; j++) {
-      const substitutionCost = aArray[i - 1] === bArray[j - 1] ? 0 : 1;
+    for (let j = 1; j <= shorter.length; j++) {
+      const substitutionCost = longer[i - 1] === shorter[j - 1] ? 0 : 1;
       currentRow[j] = Math.min(
         previousRow[j] + 1,              // deletion
         currentRow[j - 1] + 1,             // insertion
@@ -29,10 +27,16 @@ export default function levenshteinDistance(a: string, b: string): number {
       );
     }
     // Copy currentRow into previousRow for next iteration.
-    for (let j = 0; j <= bArray.length; j++) {
+    for (let j = 0; j <= shorter.length; j++) {
       previousRow[j] = currentRow[j];
     }
   }
 
-  return previousRow[bArray.length];
+  return previousRow[shorter.length];
+}
+
+export default function levenshteinDistance(a: string, b: string): number {
+  // Normalize and split into arrays of Unicode code points.
+  const normalizeAndSplit = (str: string): string[] => [...str.normalize('NFC')];
+  return levenshteinDistanceOfSymbols(normalizeAndSplit(a), normalizeAndSplit(b));
 }

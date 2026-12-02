@@ -214,6 +214,8 @@ const result = await validatePassword("mypassword", {
 
 - **Default**: Disabled (HIBP calls are immediate)
 - When set, groups rapid calls and executes only after the delay passes
+- Only the latest password is checked. A call replaced by a newer call with a different password resolves as invalid with a "superseded" error, so ignore results for input that is no longer current
+- Intended for a single input field. On a server, leave it unset, or use one `PasswordValidator` instance per user, because calls to `validatePassword` with the same delay share one debouncer
 
 ---
 

@@ -109,7 +109,7 @@ describe("createPasswordValidator Tests", () => {
     expect(result.errors).toHaveLength(1);
   });
 
-  it("should stop at error limit after maxLength validation", async () => {
+  it("should skip the blocklist scan once the password exceeds maxLength", async () => {
     const validator = new PasswordValidator({
       minLength: 5,
       maxLength: 10,
@@ -119,10 +119,63 @@ describe("createPasswordValidator Tests", () => {
     });
 
     const result = await validator.validate("thisisaverylongpasswordtest");
+    expect(result).toEqual({
+      isValid: false,
+      errors: ["Password must not exceed 10 characters."],
+    });
+  });
+
+  it("should not call HIBP once the password exceeds maxLength", async () => {
+    const validator = new PasswordValidator({ maxLength: 10 });
+
+    const result = await validator.validate("thisisaverylongpassword");
+    expect(result.errors).toEqual(["Password must not exceed 10 characters."]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("should apply every check to the trimmed password by default", async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+    const validator = new PasswordValidator({ minLength: 15 });
+
+    // 15 characters only when the surrounding whitespace is counted
+    const result = await validator.validate("       a       ");
     expect(result.isValid).toBe(false);
-    expect(result.errors).toHaveLength(2);
-    expect(result.errors[0]).toContain("Password must not exceed 10 characters.");
-    expect(result.errors[1]).toContain('Password contains a substring too similar to: "test".');
+    expect(result.errors).toContain("Password must be at least 15 characters.");
+
+    // The breach lookup must hash the trimmed password ("password" => 5BAA6...)
+    await validator.validate("  password  ", { minLength: 8 });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      "https://api.pwnedpasswords.com/range/5BAA6",
+      expect.anything()
+    );
+  });
+
+  it("should keep surrounding whitespace when trimWhitespace is false", async () => {
+    const validator = new PasswordValidator({
+      minLength: 15,
+      trimWhitespace: false,
+      hibpCheck: false,
+    });
+
+    expect(await validator.validate("       a       ")).toEqual({ isValid: true, errors: [] });
+  });
+
+  it("should not let separate validator instances supersede each other's debounced checks", async () => {
+    vi.useFakeTimers();
+    try {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+      const options = { minLength: 8, hibpDebounceMs: 50 };
+      const first = new PasswordValidator(options).validate("first-user-password");
+      const second = new PasswordValidator(options).validate("second-user-password");
+
+      await vi.advanceTimersByTimeAsync(60);
+
+      expect(await first).toEqual({ isValid: true, errors: [] });
+      expect(await second).toEqual({ isValid: true, errors: [] });
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("should stop at error limit after blocklist validation", async () => {

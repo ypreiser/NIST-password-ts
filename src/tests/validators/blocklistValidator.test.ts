@@ -135,7 +135,7 @@ describe("blocklistValidator", () => {
 
   describe("Edge Cases", () => {
     it("should bypass fuzzy matching for short terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "default");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "levenshteinDistanceOfSymbols");
 
       const password = "testab";
       const shortTerm = "ab";
@@ -148,7 +148,7 @@ describe("blocklistValidator", () => {
     });
 
     it("should use fuzzy matching for longer terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "default");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "levenshteinDistanceOfSymbols");
 
       const password = "testlongerterm";
       const longTerm = "longerterm";
@@ -190,6 +190,53 @@ describe("blocklistValidator", () => {
         expect(result.isValid).toBe(false);
         expect(result.errors[0]).toContain(term);
       });
+    });
+  });
+
+  describe("Unicode offsets and normalization", () => {
+    it("should detect a blocked term that follows characters outside the BMP", () => {
+      // Each emoji is 1 code point but 2 UTF-16 units; the term must still be scanned
+      const emojiPrefixed = "😀".repeat(12) + "password";
+      expect(blocklistValidator(emojiPrefixed, ["password"])).toEqual({
+        isValid: false,
+        errors: ['Password contains a substring too similar to: "password".'],
+      });
+    });
+
+    it("should detect a blocked term surrounded by emoji", () => {
+      const result = blocklistValidator("🔑🔑🔑qwerty🔑🔑🔑", ["qwerty"]);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should detect a blocked term made of astral characters", () => {
+      const result = blocklistValidator("abc😀😀😀😀def", ["😀😀😀😀"]);
+      expect(result.isValid).toBe(false);
+    });
+
+    it("should not report a term that only an emoji-shifted window would match", () => {
+      const result = blocklistValidator("😀".repeat(12) + "correcthorse", ["password"]);
+      expect(result).toEqual({ isValid: true, errors: [] });
+    });
+
+    it("should match regardless of Unicode normalization form", () => {
+      const nfd = "cafe\u0301 society"; // "e" + combining acute accent
+      const nfc = "caf\u00e9 society"; // precomposed "é"
+      const options = { matchingSensitivity: 0 };
+      expect(blocklistValidator(nfd, [nfc], options).isValid).toBe(false);
+      expect(blocklistValidator(nfc, [nfd], options).isValid).toBe(false);
+    });
+  });
+
+  describe("Performance", () => {
+    it("should scan a maximum-length password in linear time", () => {
+      const password = "a".repeat(100_000);
+      const start = performance.now();
+      const result = blocklistValidator(password, ["password", "qwertyuiop"]);
+      const elapsed = performance.now() - start;
+
+      expect(result.isValid).toBe(true);
+      // The previous quadratic scan needed about a minute per term here
+      expect(elapsed).toBeLessThan(5000);
     });
   });
 });

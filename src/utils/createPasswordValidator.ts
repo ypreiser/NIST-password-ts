@@ -2,7 +2,11 @@
 import { validateInput } from "../validators/inputValidator";
 import { blocklistValidator } from "../validators/blocklistValidator";
 import { hibpValidator } from "../validators/hibpValidator";
-import { debouncedHibpValidator } from "../validators/debouncedHibpValidator";
+import {
+  debouncedHibpValidator,
+  createDebouncerCache,
+} from "../validators/debouncedHibpValidator";
+import { normalizePasswordInput, exceedsMaxLength } from "../validatePassword";
 import { getUtf8Length } from "../utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "../types";
 
@@ -59,6 +63,8 @@ import { ValidationOptions, ValidationResult } from "../types";
  */
 class PasswordValidator {
   private options: ValidationOptions;
+  // Debounce state is per instance so separate validators never supersede each other
+  private hibpDebouncers = createDebouncerCache();
 
   /**
    * Creates a new PasswordValidator instance with the specified options.
@@ -154,6 +160,9 @@ class PasswordValidator {
       errors.push(...newErrors.slice(0, remainingLimit));
     };
 
+    // Every check below runs on the same (optionally trimmed) password
+    password = normalizePasswordInput(password, combinedOptions);
+
     // Input validation
     const inputErrors = validateInput(password, combinedOptions);
     addErrors(inputErrors);
@@ -184,6 +193,13 @@ class PasswordValidator {
         return { isValid: false, errors };
       }
     }
+    // Already rejected: skip the expensive blocklist scan and HIBP lookup
+    if (
+      combinedOptions.maxLength &&
+      exceedsMaxLength(password, combinedOptions.maxLength)
+    ) {
+      return { isValid: false, errors };
+    }
 
     // Blocklist validation
     if (combinedOptions.blocklist) {
@@ -207,7 +223,11 @@ class PasswordValidator {
     // HIBP validation
     if (combinedOptions.hibpCheck !== false) {
       const hibpResult = combinedOptions.hibpDebounceMs
-        ? await debouncedHibpValidator(password, combinedOptions.hibpDebounceMs)
+        ? await debouncedHibpValidator(
+            password,
+            combinedOptions.hibpDebounceMs,
+            this.hibpDebouncers
+          )
         : await hibpValidator(password);
       addErrors(hibpResult.errors);
     }

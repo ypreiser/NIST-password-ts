@@ -1,5 +1,5 @@
 // nist-password-validator\src\validators\blocklistValidator.ts
-import levenshteinDistance from "../utils/levenshteinDistance";
+import { levenshteinDistanceOfSymbols } from "../utils/levenshteinDistance";
 import { getUtf8Length } from "../utils/utf8Length";
 
 /**
@@ -77,14 +77,20 @@ export function blocklistValidator(
     return { isValid: true, errors };
   }
 
+  // Case-fold and NFC-normalize so that visually identical strings compare equal
+  const fold = (value: string) => value.toLowerCase().normalize("NFC");
+
   // Preprocess blocklist into a Set for fast lookups
   const processedBlocklistSet = new Set(
     blocklist
       .filter((term) => term.trim() !== "") // Remove empty strings
-      .map((term) =>
-        trimWhitespace ? term.trim().toLowerCase() : term.toLowerCase()
-      )
+      .map((term) => fold(trimWhitespace ? term.trim() : term))
   );
+
+  // Split the password into Unicode code points ONCE. All window offsets below
+  // are code point offsets, never UTF-16 offsets, so characters outside the BMP
+  // (emoji etc.) cannot shift a blocked term out of the scanned windows.
+  const passwordSymbols = [...fold(password)];
 
   // Helper: Calculate fuzzy tolerance
   const calculateFuzzyTolerance = (term: string) => {
@@ -103,21 +109,20 @@ export function blocklistValidator(
   // Helper: Check if a password substring matches a blocklist term
   const isTermBlocked = (blockedWord: string): boolean => {
     const fuzzyTolerance = calculateFuzzyTolerance(blockedWord);
+    const termSymbols = [...blockedWord];
+    const termLength = termSymbols.length;
 
     // Use Set for exact matching when bypassing fuzzy matching for short terms
-    if (getUtf8Length(blockedWord) <= fuzzyTolerance) {
-      return processedBlocklistSet.has(blockedWord.toLowerCase());
+    if (termLength <= fuzzyTolerance) {
+      return processedBlocklistSet.has(blockedWord);
     }
 
-    for (
-      let i = 0;
-      i <= getUtf8Length(password) - getUtf8Length(blockedWord);
-      i++
-    ) {
-      const substring = password
-        .substring(i, i + getUtf8Length(blockedWord))
-        .toLowerCase();
-      const distance = levenshteinDistance(substring, blockedWord);
+    const lastStart = passwordSymbols.length - termLength;
+    for (let i = 0; i <= lastStart; i++) {
+      const distance = levenshteinDistanceOfSymbols(
+        passwordSymbols.slice(i, i + termLength),
+        termSymbols
+      );
       if (distance <= fuzzyTolerance) {
         return true;
       }
