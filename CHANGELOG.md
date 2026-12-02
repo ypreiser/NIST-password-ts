@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
+- `LICENSE` file (MIT, as already declared in `package.json`)
+- `homepage`, `bugs` and `engines` (Node.js 20 or later) in `package.json`
+- README badges, a short feature summary and a comparison with related packages
+
+### Changed
+
+- With the `exports` map, deep imports must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`). Extensionless deep imports no longer resolve; importing from the package root is the supported way
+- npm keywords and description now describe what the package does
+- The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
+
+---
+
 ## [4.0.0] - 2026-12-02
 
 ### Breaking

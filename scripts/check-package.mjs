@@ -26,7 +26,15 @@ try {
     .split("\n")
     .filter(Boolean)
     .map((path) => path.replace(/^package\//, ""));
-  for (const required of ["dist/index.js", "dist/index.d.ts", "package.json", "README.md"]) {
+  for (const required of [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/index.mjs",
+    "dist/index.d.mts",
+    "package.json",
+    "README.md",
+    "LICENSE",
+  ]) {
     if (!files.includes(required)) fail(`tarball is missing ${required}`);
   }
   const unexpected = files.filter(
@@ -47,25 +55,9 @@ try {
     consumer
   );
 
-  // 3. A strict TypeScript consumer must compile (TS7016 if declarations are missing)
-  writeFileSync(
-    join(consumer, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        strict: true,
-        noEmit: true,
-        target: "ES2022",
-        module: "Node16",
-        moduleResolution: "Node16",
-        types: [],
-        skipLibCheck: false,
-      },
-      files: ["consumer.ts"],
-    })
-  );
-  writeFileSync(
-    join(consumer, "consumer.ts"),
-    `import {
+  // 3. Strict TypeScript consumers must compile (TS7016 if declarations are
+  //    missing): one resolving the package as CommonJS, one as an ES module.
+  const consumerSource = `import {
   validatePassword,
   PasswordValidator,
   lengthValidator,
@@ -87,27 +79,66 @@ const breach: Promise<ValidationResult> = hibpValidator("example password");
 const wrong: ValidationOptions = { minLength: "15" };
 
 export { viaFunction, viaClass, length, blocklist, breach, wrong };
-`
-  );
-  run(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", consumer], consumer);
+`;
+  const tsc = join(root, "node_modules/typescript/bin/tsc");
+  const compile = (file, compilerOptions) => {
+    writeFileSync(join(consumer, file), consumerSource);
+    const config = `tsconfig.${file}.json`;
+    writeFileSync(
+      join(consumer, config),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          noEmit: true,
+          target: "ES2022",
+          types: [],
+          skipLibCheck: false,
+          ...compilerOptions,
+        },
+        files: [file],
+      })
+    );
+    run(process.execPath, [tsc, "-p", config], consumer);
+  };
+  // .cts is CommonJS and .mts is an ES module under Node16 resolution, so these
+  // exercise the "require" and "import" conditions of the exports map.
+  compile("consumer.cts", { module: "Node16", moduleResolution: "Node16" });
+  compile("consumer.mts", { module: "Node16", moduleResolution: "Node16" });
+  compile("consumer.ts", { module: "ESNext", moduleResolution: "Bundler" });
 
-  // 4. The installed package must load and work at runtime
-  const output = run(
+  // 4. The installed package must load and work at runtime, both ways
+  const expected = "[false,true]";
+  const body = `Promise.all([
+    lib.validatePassword("short", { hibpCheck: false }),
+    new lib.PasswordValidator({ hibpCheck: false }).validate("a long enough passphrase"),
+  ]).then((results) => console.log(JSON.stringify(results.map((r) => r.isValid))));`;
+  const viaRequire = run(
+    process.execPath,
+    ["-e", `const lib = require("nist-password-validator"); ${body}`],
+    consumer
+  ).trim();
+  if (viaRequire !== expected) fail(`unexpected require() result ${viaRequire}`);
+  const viaImport = run(
+    process.execPath,
+    ["--input-type=module", "-e", `import * as lib from "nist-password-validator"; ${body}`],
+    consumer
+  ).trim();
+  if (viaImport !== expected) fail(`unexpected import result ${viaImport}`);
+
+  // 5. Deep imports of built files keep working through the exports map
+  const deep = run(
     process.execPath,
     [
       "-e",
-      `const lib = require("nist-password-validator");
-       Promise.all([
-         lib.validatePassword("short", { hibpCheck: false }),
-         new lib.PasswordValidator({ hibpCheck: false }).validate("a long enough passphrase"),
-       ]).then((results) => console.log(JSON.stringify(results.map((r) => r.isValid))));`,
+      `const { lengthValidator } = require("nist-password-validator/dist/validators/lengthValidator.js");
+       console.log(lengthValidator("short", 8, 64).isValid);`,
     ],
     consumer
   ).trim();
-  if (output !== "[false,true]") fail(`unexpected runtime result ${output}`);
+  if (deep !== "false") fail(`unexpected deep import result ${deep}`);
 
   if (!process.exitCode) {
-    console.log(`check-package: ok (${files.length} files, types and runtime verified)`);
+    console.log(`check-package: ok (${files.length} files; CommonJS and ES module types and runtime verified)`);
   }
 } finally {
   rmSync(work, { recursive: true, force: true });
