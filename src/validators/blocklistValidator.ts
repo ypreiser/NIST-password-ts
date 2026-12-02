@@ -118,9 +118,10 @@ export function blocklistValidator(
     const termSymbols = [...blockedWord];
     const termLength = termSymbols.length;
 
-    // Use the blocklist itself for exact matching when bypassing fuzzy matching for short terms
+    // The tolerance covers the whole term, so fuzzy matching would match any
+    // password at all. Fall back to exact matching, as for a tolerance of 0.
     if (termLength <= fuzzyTolerance) {
-      return processedBlocklist.has(blockedWord);
+      return foldedPassword.includes(blockedWord);
     }
 
     // No edits allowed: a plain substring search is exact and linear

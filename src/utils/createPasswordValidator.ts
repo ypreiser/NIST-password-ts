@@ -1,14 +1,6 @@
 // src\utils\createPasswordValidator.ts
-import { validateInput, validateOptions } from "../validators/inputValidator";
-import { blocklistValidator } from "../validators/blocklistValidator";
-import { hibpValidatorForInput } from "../validators/hibpValidator";
-import { effectiveMaxLength } from "../validators/lengthValidator";
-import {
-  debouncedHibpValidator,
-  createDebouncerCache,
-} from "../validators/debouncedHibpValidator";
-import { normalizePasswordInput, exceedsMaxLength } from "../validatePassword";
-import { getUtf8Length } from "../utils/utf8Length";
+import { createDebouncerCache } from "../validators/debouncedHibpValidator";
+import { runValidation } from "../validatePassword";
 import { ValidationOptions, ValidationResult } from "../types";
 
 /**
@@ -71,7 +63,7 @@ class PasswordValidator {
    * Creates a new PasswordValidator instance with the specified options.
    *
    * @param {ValidationOptions} options - Configuration options for password validation
-   * @param {number} [options.minLength=15] - Minimum password length (NIST recommends 8+)
+   * @param {number} [options.minLength=15] - Minimum password length (15 unless the password is only used with MFA)
    * @param {number} [options.maxLength=100000] - Maximum password length
    * @param {string[]} [options.blocklist=[]] - Array of forbidden password substrings
    * @param {number} [options.matchingSensitivity=0.25] - Fuzzy matching tolerance (0-1)
@@ -151,85 +143,13 @@ class PasswordValidator {
     password: string,
     options: ValidationOptions = {}
   ): Promise<ValidationResult> {
-    const errors: string[] = [];
-    const combinedOptions = { ...this.options, ...options };
-    const { errorLimit = Infinity } = combinedOptions;
-
-    // Helper to manage error limit
-    const addErrors = (newErrors: string[]) => {
-      const remainingLimit = errorLimit - errors.length;
-      errors.push(...newErrors.slice(0, remainingLimit));
-    };
-
-    // Raw size guard, before anything that scans, trims or copies the input.
-    // Same maximum as validatePassword: the default applies when none is
-    // configured. Oversized input is never trimmed, split into code points,
-    // scanned against the blocklist or hashed.
-    const maxLength = effectiveMaxLength(combinedOptions.maxLength);
-    if (maxLength && exceedsMaxLength(password, maxLength)) {
-      addErrors(validateOptions(combinedOptions));
-      addErrors([`Password must not exceed ${maxLength} characters.`]);
-      return { isValid: false, errors };
-    }
-
-    // Length and blocklist checks run on the (optionally trimmed) password.
-    // The breach check also covers the original input, see hibpValidatorForInput.
-    const originalPassword = password;
-    password = normalizePasswordInput(password, combinedOptions);
-
-    // Input validation
-    const inputErrors = validateInput(password, combinedOptions);
-    addErrors(inputErrors);
-    if (errors.length >= errorLimit) {
-      return { isValid: false, errors };
-    }
-
-    // Validate minimum length (the raw input is within the maximum here)
-    if (
-      combinedOptions.minLength &&
-      getUtf8Length(password) < combinedOptions.minLength
-    ) {
-      addErrors([
-        `Password must be at least ${combinedOptions.minLength} characters.`,
-      ]);
-      if (errors.length >= errorLimit) {
-        return { isValid: false, errors };
-      }
-    }
-
-    // Blocklist validation
-    if (combinedOptions.blocklist) {
-      const blocklistResult = blocklistValidator(
-        password,
-        combinedOptions.blocklist,
-        {
-          trimWhitespace: combinedOptions.trimWhitespace,
-          matchingSensitivity: combinedOptions.matchingSensitivity,
-          maxEditDistance: combinedOptions.maxEditDistance,
-          customDistanceCalculator: combinedOptions.customDistanceCalculator,
-          errorLimit: errorLimit - errors.length,
-        }
-      );
-      addErrors(blocklistResult.errors);
-      if (errors.length >= errorLimit) {
-        return { isValid: false, errors };
-      }
-    }
-
-    // HIBP validation
-    if (combinedOptions.hibpCheck !== false) {
-      const hibpResult = combinedOptions.hibpDebounceMs
-        ? await debouncedHibpValidator(
-            password,
-            combinedOptions.hibpDebounceMs,
-            this.hibpDebouncers,
-            originalPassword
-          )
-        : await hibpValidatorForInput(password, originalPassword);
-      addErrors(hibpResult.errors);
-    }
-
-    return { isValid: errors.length === 0, errors };
+    // Same pipeline as validatePassword, so both entry points apply the same
+    // defaults (minimum length 15, maximum length 100000) and the same checks.
+    return runValidation(
+      password,
+      { ...this.options, ...options },
+      this.hibpDebouncers
+    );
   }
 }
 

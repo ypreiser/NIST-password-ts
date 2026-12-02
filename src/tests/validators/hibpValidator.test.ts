@@ -164,4 +164,105 @@ describe('HIBP Password Validator', () => {
       });
     });
   });
+
+  describe('Request deadline', () => {
+    const unavailable: ValidationResult = {
+      isValid: false,
+      errors: ['Unable to verify password against breach database. Please try again later.'],
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should return the verification error when the request stalls', async () => {
+      vi.useFakeTimers();
+      global.fetch = vi.fn().mockReturnValue(new Promise(() => {})); // never settles
+
+      const pending = hibpValidator('SecurePass123!');
+      await vi.advanceTimersByTimeAsync(5001); // default deadline is 5000 ms
+
+      expect(await pending).toEqual(unavailable);
+    });
+
+    it('should return the verification error when the response body stalls', async () => {
+      vi.useFakeTimers();
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => new Promise<string>(() => {}), // headers arrive, body never does
+      } as Response);
+
+      const pending = hibpValidator('SecurePass123!', 300);
+      await vi.advanceTimersByTimeAsync(301);
+
+      expect(await pending).toEqual(unavailable);
+    });
+
+    // The next two use real timers: hashing is asynchronous outside the timer
+    // queue, so fetch is only reached after real time has passed.
+    it('should abort the request when the deadline passes', async () => {
+      let signal: AbortSignal | undefined;
+      let abortedAtRequest: boolean | undefined;
+      global.fetch = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+        signal = init.signal ?? undefined;
+        abortedAtRequest = signal?.aborted;
+        return new Promise(() => {});
+      });
+
+      const result = await hibpValidator('SecurePass123!', 60);
+
+      expect(result).toEqual(unavailable);
+      expect(abortedAtRequest).toBe(false);
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('should not time out a lookup that completes in time, and should clear its timer', async () => {
+      const clear = vi.spyOn(globalThis, 'clearTimeout');
+      global.fetch = vi.fn().mockImplementation(
+        () => new Promise((resolve) =>
+          setTimeout(() => resolve({ ok: true, text: async () => 'ABCDE:0' }), 20))
+      );
+
+      const result = await hibpValidator('SecurePass123!', 2000);
+
+      expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(clear).toHaveBeenCalled();
+    });
+
+    it.each([Infinity, 2_147_483_648, NaN, 0, -5])(
+      'should use the default deadline for an unsupported timeout (%s)',
+      async (timeout) => {
+        const delays: unknown[] = [];
+        const realSetTimeout = globalThis.setTimeout;
+        vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+          delays.push(ms);
+          return realSetTimeout(fn, ms);
+        }) as typeof setTimeout);
+        global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => 'ABCDE:0' } as Response);
+
+        const result = await hibpValidator('SecurePass123!', timeout);
+
+        expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+        expect(delays).toEqual([5000]);
+      }
+    );
+
+    it('should not raise an unhandled rejection when the request fails after the deadline', async () => {
+      vi.useFakeTimers();
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      global.fetch = vi.fn().mockImplementation(
+        () => new Promise((_, reject) => setTimeout(() => reject(new Error('late failure')), 1000))
+      );
+
+      const pending = hibpValidator('SecurePass123!', 300);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await pending).toEqual(unavailable);
+
+      vi.useRealTimers();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      process.off('unhandledRejection', unhandled);
+      expect(unhandled).not.toHaveBeenCalled();
+    });
+  });
 });

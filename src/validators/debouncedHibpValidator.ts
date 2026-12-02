@@ -1,12 +1,17 @@
 // src/validators/debouncedHibpValidator.ts
 
-import { hibpValidatorForInput, generateSHA1 } from "./hibpValidator";
+import {
+  hibpValidatorForInput,
+  generateSHA1,
+  DEFAULT_HIBP_TIMEOUT_MS,
+} from "./hibpValidator";
 import { createDebouncer } from "../utils/debounce";
 import { ValidationResult } from "../types";
 
 type DebouncedHibp = (
   password: string,
-  originalPassword: string
+  originalPassword: string,
+  timeoutMs: number
 ) => Promise<ValidationResult>;
 
 /**
@@ -67,15 +72,17 @@ function getDebouncer(delayMs: number, cache: HibpDebouncerCache): DebouncedHibp
  * @param delayMs - Debounce delay in milliseconds
  * @param cache - Debouncer cache to use. Defaults to a module-wide cache.
  * @param originalPassword - The untrimmed input, when it differs from `password`. Both forms are checked.
+ * @param timeoutMs - Deadline in milliseconds for each lookup.
  * @returns Promise resolving to validation result
  */
 export async function debouncedHibpValidator(
   password: string,
   delayMs: number,
   cache: HibpDebouncerCache = defaultDebouncerCache,
-  originalPassword: string = password
+  originalPassword: string = password,
+  timeoutMs: number = DEFAULT_HIBP_TIMEOUT_MS
 ): Promise<ValidationResult> {
-  return getDebouncer(delayMs, cache)(password, originalPassword);
+  return getDebouncer(delayMs, cache)(password, originalPassword, timeoutMs);
 }
 
 /**

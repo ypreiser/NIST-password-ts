@@ -1,15 +1,20 @@
 {
   "name": "nist-password-validator",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "main": "dist/index.js",
-  "types": "dist/types.js",
+  "types": "dist/index.d.ts",
   "module": "dist/index.js",
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "test": "vitest --coverage",
     "test:ci": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
+    "test:package": "node scripts/check-package.mjs",
     "testui": "vitest --coverage --ui",
-    "build": "tsup src",
+    "build": "tsup",
     "lint": "eslint .",
     "prepare": "npm run build"
   },

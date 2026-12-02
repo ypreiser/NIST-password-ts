@@ -4,10 +4,26 @@ All notable changes to this project are documented here.
 
 ---
 
-## [Unreleased]
+## [4.0.0] - 2026-12-02
+
+### Breaking
+
+Passwords and options that were accepted by 3.x can now be rejected:
+
+- `PasswordValidator` enforces the default minimum length of 15 and the default maximum of 100,000 when they are not configured
+- Leading/trailing whitespace no longer counts towards `minLength`, and `maxLength` applies to the raw input including padding
+- An invalid `errorLimit`, `NaN` for `minLength` / `maxLength`, or an out-of-range `hibpTimeoutMs` makes the result invalid
+- Input longer than `maxLength` reports only the maximum-length error
+- With `hibpDebounceMs`, a call superseded by a newer call with a different password resolves as invalid instead of sharing the newer result
+- Blocklist matching changed: case folding and Unicode normalization match more variants, and a tolerance covering a whole term now means exact matching
+- The published package contains only `dist/`, `README.md` and `CHANGELOG.md`
 
 ### Security
 
+- An invalid `errorLimit` (`NaN`, zero, negative, not a number) can no longer turn a failing password into a valid one. `isValid` is now tracked independently of how many errors are returned, and an invalid limit is reported as an error
+- `PasswordValidator` now enforces the default minimum length of 15 when `minLength` is not set, as `validatePassword` already did. Both entry points share one validation pipeline
+- `NaN` for `minLength` or `maxLength` is reported as an error instead of silently disabling the limit
+- HIBP lookups have a deadline covering the request and the response body (`hibpTimeoutMs`, default 5000 ms); on timeout the existing "Unable to verify" error is returned. The timeout must be finite and between 1 and 2147483647 ms
 - Debounced HIBP checks no longer return another password's result. A call replaced by a newer call with a different password now resolves as invalid with "Breach check was superseded by a newer validation and was not completed."
 - `PasswordValidator` instances keep their own debounce state, so separate instances never supersede each other
 - Blocklist scan now works on Unicode code points, so emoji and other characters outside the BMP can no longer hide a blocked term
@@ -20,8 +36,19 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- Non-string input returns an invalid result (`Password must be a string.`) from both entry points instead of throwing a `TypeError`
+- The package now ships TypeScript declarations (`types` points at `dist/index.d.ts`); previously strict consumers failed with `TS7016`
+- A blocklist tolerance that covers a whole term (`matchingSensitivity: 1`, or a large `customDistanceCalculator` result) no longer rejects every password; it falls back to exact matching
 - `trimWhitespace` (default `true`) now applies to the minimum-length and blocklist checks; previously only the empty-password check used the trimmed value
 - With trimming on, the HIBP check covers both the trimmed password and the original input (two requests when they differ), so a breached credential is rejected whichever form the application stores
+
+### Changed
+
+- README: recommend running the HIBP check on submit or blur rather than while typing, and describe what `hibpDebounceMs` does and does not do
+- README: state the SP 800-63B-4 length requirements precisely and document the fuzzy substring blocklist as an optional policy beyond NIST
+- README: explain that the breach check does not cover service-specific expected values, and show the whole-password comparison an application needs for them
+- Published package contains only `dist/`, `README.md` and `CHANGELOG.md`
+- CI and the publish workflow compile a strict TypeScript consumer against the packed tarball
 
 ---
 

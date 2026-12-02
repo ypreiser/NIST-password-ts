@@ -36,6 +36,9 @@ import { ValidationResult } from '../types';
  * // Returns: { isValid: true, errors: [] }
  * ```
  */
+/** Minimum password length used when `minLength` is not configured. */
+export const DEFAULT_MIN_LENGTH = 15;
+
 /** Maximum password length used when `maxLength` is not configured. */
 export const DEFAULT_MAX_LENGTH = 100000;
 
@@ -50,7 +53,7 @@ export function effectiveMaxLength(maxLength?: number): number {
 
 export function lengthValidator(
   password: string,
-  min: number = 15,
+  min: number = DEFAULT_MIN_LENGTH,
   max: number = DEFAULT_MAX_LENGTH // default 100K
 ): ValidationResult {
   const length = getUtf8Length(password);

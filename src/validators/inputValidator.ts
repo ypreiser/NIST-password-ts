@@ -1,6 +1,7 @@
 // src\validators\inputValidator.ts
 
 import { ValidationOptions } from "../types";
+import { isValidHibpTimeout, MAX_HIBP_TIMEOUT_MS } from "./hibpValidator";
 
 /**
  * Validates the input password against various criteria.
@@ -43,6 +44,15 @@ export function validateInput(
  */
 export function validateOptions(options: ValidationOptions): string[] {
   const errors: string[] = [];
+
+  // NaN is falsy and compares false with everything, so it would slip through
+  // the checks below and then silently disable the length limit it stands for
+  if (Number.isNaN(options.minLength)) {
+    errors.push("Minimum length must be a positive number.");
+  }
+  if (Number.isNaN(options.maxLength)) {
+    errors.push("Maximum length must be a positive number.");
+  }
 
   if (
     options.minLength &&
@@ -96,11 +106,24 @@ export function validateOptions(options: ValidationOptions): string[] {
     errors.push("Max tolerance must be greater than or equal to 0.");
   }
 
-  if (options.errorLimit && typeof options.errorLimit !== "number") {
-    errors.push("Error limit must be a number.");
+  if (options.errorLimit !== undefined) {
+    if (
+      typeof options.errorLimit !== "number" ||
+      Number.isNaN(options.errorLimit)
+    ) {
+      errors.push("Error limit must be a number.");
+    } else if (options.errorLimit < 1) {
+      errors.push("Error limit must be greater than or equal to 1.");
+    }
   }
-  if (options.errorLimit !== undefined && options.errorLimit < 1) {
-    errors.push("Error limit must be greater than or equal to 1.");
+
+  if (
+    options.hibpTimeoutMs !== undefined &&
+    !isValidHibpTimeout(options.hibpTimeoutMs)
+  ) {
+    errors.push(
+      `HIBP timeout must be a finite number of milliseconds between 1 and ${MAX_HIBP_TIMEOUT_MS}.`
+    );
   }
 
   if (

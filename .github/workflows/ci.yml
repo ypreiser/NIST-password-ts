@@ -41,6 +41,7 @@ jobs:
       - run: npm run test:ci
       - run: npm run build
 
-      # Lists what would be published and fails if the package cannot be packed
-      - name: Check package contents
-        run: npm pack --dry-run --ignore-scripts
+      # Packs the library, installs the tarball into an empty project and
+      # compiles a strict TypeScript consumer against it
+      - name: Check published package (contents, types, runtime)
+        run: npm run test:package
