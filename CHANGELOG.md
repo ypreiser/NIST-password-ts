@@ -4,11 +4,18 @@ All notable changes to this project are documented here.
 
 ---
 
-## [Unreleased]
+## [5.0.0] - 2026-12-13
+
+### Breaking
+
+- **Node.js 20 is no longer supported.** `engines` is now `>=22`. Node.js 20 reached end of life in April 2026
+- **Deep imports need the file extension.** The package now has an `exports` map. A deep import must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`); extensionless deep imports no longer resolve
+- **`minLength` and `maxLength` must be a number of at least 1.** `0`, `null` and other non-positive or non-numeric values are now reported as an error and the password is not accepted. Use `minLength: 1` where `0` was used to mean "no minimum"
 
 ### Added
 
 - ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
+- Default export carrying the same functions as the named exports, so `import validator from "nist-password-validator"` keeps working now that `import` resolves to the ES module build. Named imports remain the recommended form
 - `LICENSE` file (MIT, as already declared in `package.json`)
 - `SECURITY.md` with supported versions and how to report a vulnerability privately
 - `homepage`, `bugs` and `engines` (Node.js 22 or later) in `package.json`
@@ -16,8 +23,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
-- **Node.js 20 is no longer supported.** It reached end of life in April 2026. `engines` is now `>=22` and CI tests Node.js 22 and 24
-- With the `exports` map, deep imports must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`). Extensionless deep imports no longer resolve; importing from the package root is the supported way
+- CI tests Node.js 22 and 24
 - npm keywords and description now describe what the package does
 - The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
 

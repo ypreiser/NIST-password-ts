@@ -57,7 +57,7 @@ try {
 
   // 3. Strict TypeScript consumers must compile (TS7016 if declarations are
   //    missing): one resolving the package as CommonJS, one as an ES module.
-  const consumerSource = `import {
+  const consumerSource = `import validator, {
   validatePassword,
   PasswordValidator,
   lengthValidator,
@@ -78,7 +78,11 @@ const breach: Promise<ValidationResult> = hibpValidator("example password");
 // @ts-expect-error minLength is a number
 const wrong: ValidationOptions = { minLength: "15" };
 
-export { viaFunction, viaClass, length, blocklist, breach, wrong };
+// The default export carries the same API as the named exports
+const viaDefault: Promise<ValidationResult> = validator.validatePassword("example password", options);
+const sameFunction: typeof validatePassword = validator.validatePassword;
+
+export { viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sameFunction };
 `;
   const tsc = join(root, "node_modules/typescript/bin/tsc");
   const compile = (file, compilerOptions) => {
@@ -124,6 +128,24 @@ export { viaFunction, viaClass, length, blocklist, breach, wrong };
     consumer
   ).trim();
   if (viaImport !== expected) fail(`unexpected import result ${viaImport}`);
+  // A default import must keep working for ES module consumers, and require()
+  // must still return the named functions directly
+  const viaDefaultImport = run(
+    process.execPath,
+    ["--input-type=module", "-e", `import lib from "nist-password-validator"; ${body}`],
+    consumer
+  ).trim();
+  if (viaDefaultImport !== expected) fail(`unexpected default import result ${viaDefaultImport}`);
+  const requireShape = run(
+    process.execPath,
+    [
+      "-e",
+      `const lib = require("nist-password-validator");
+       console.log(typeof lib.validatePassword, typeof lib.default.validatePassword);`,
+    ],
+    consumer
+  ).trim();
+  if (requireShape !== "function function") fail(`unexpected require() shape ${requireShape}`);
 
   // 5. Deep imports of built files keep working through the exports map
   const deep = run(
