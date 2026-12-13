@@ -9,13 +9,13 @@ All notable changes to this project are documented here.
 ### Breaking
 
 - **Node.js 20 is no longer supported.** `engines` is now `>=22`. Node.js 20 reached end of life in April 2026
-- **ES module consumers must use named imports.** `import` now resolves to an ES module build that has named exports only. Named imports from the package root are unchanged (`import { validatePassword } from "nist-password-validator"`), and `require()` is unchanged. A default import (`import validator from "nist-password-validator"`), which worked against the CommonJS-only 4.x build, now fails; switch to named imports or `import * as validator`
 - **Deep imports need the file extension.** The package now has an `exports` map. A deep import must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`); extensionless deep imports no longer resolve
 - **`minLength` and `maxLength` must be a number of at least 1.** `0`, `null` and other non-positive or non-numeric values are now reported as an error and the password is not accepted. Use `minLength: 1` where `0` was used to mean "no minimum"
 
 ### Added
 
 - ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
+- Default export carrying the same functions as the named exports, so `import validator from "nist-password-validator"` keeps working now that `import` resolves to the ES module build. Named imports remain the recommended form
 - `LICENSE` file (MIT, as already declared in `package.json`)
 - `SECURITY.md` with supported versions and how to report a vulnerability privately
 - `homepage`, `bugs` and `engines` (Node.js 22 or later) in `package.json`
