@@ -11,11 +11,12 @@ All notable changes to this project are documented here.
 - ES module build (`dist/index.mjs`, with `.d.mts` declarations) alongside the CommonJS build, and an `exports` map so `import` and `require` each resolve to the right one
 - `LICENSE` file (MIT, as already declared in `package.json`)
 - `SECURITY.md` with supported versions and how to report a vulnerability privately
-- `homepage`, `bugs` and `engines` (Node.js 20 or later) in `package.json`
+- `homepage`, `bugs` and `engines` (Node.js 22 or later) in `package.json`
 - README badges, a short feature summary and a comparison with related packages
 
 ### Changed
 
+- **Node.js 20 is no longer supported.** It reached end of life in April 2026. `engines` is now `>=22` and CI tests Node.js 22 and 24
 - With the `exports` map, deep imports must name the built file with its extension (for example `nist-password-validator/dist/validators/lengthValidator.js`). Extensionless deep imports no longer resolve; importing from the package root is the supported way
 - npm keywords and description now describe what the package does
 - The packed-package check also compiles an ES module consumer and a bundler-resolution consumer, and runs the package through both `import` and `require`
@@ -29,6 +30,9 @@ All notable changes to this project are documented here.
 - Updated the development toolchain (vitest 4.1.12, typescript-eslint, eslint, TypeScript 5.9); `npm audit` reports no vulnerabilities
 - Removed the unused `eslint-define-config` development dependency
 - Added Dependabot for npm and GitHub Actions updates
+- Development toolchain moved to vitest 5, tsup 9 and eslint 10, which need Node.js 22 or later; the built output is unchanged
+- Removed the unused `@eslint/js` development dependency
+- Dependabot updates the vitest packages together and leaves `@types/node` on the major matching the oldest supported Node.js
 
 ---
 

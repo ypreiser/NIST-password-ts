@@ -130,7 +130,7 @@ Install via npm:
 npm install nist-password-validator
 ```
 
-Requires Node.js 20 or later, or any modern browser. Works with `import` and `require`:
+Requires Node.js 22 or later, or any modern browser. Works with `import` and `require`:
 
 ```typescript
 import { validatePassword } from "nist-password-validator"; // ES modules, TypeScript

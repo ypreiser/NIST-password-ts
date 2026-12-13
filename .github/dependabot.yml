@@ -7,11 +7,23 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      # One pull request for all minor and patch updates; majors come separately
+      # vitest and its companion packages require the same exact version, so
+      # they have to move together, majors included
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+      # One pull request for all other minor and patch updates; majors come separately
       minor-and-patch:
         update-types:
           - minor
           - patch
+    ignore:
+      # Node.js type definitions track the oldest supported Node.js version
+      # (see "engines" in package.json), so they are raised by hand with it
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
 
   # Actions are pinned to commit SHAs, so they only move through these updates
   - package-ecosystem: github-actions
