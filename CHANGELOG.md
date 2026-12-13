@@ -4,9 +4,18 @@ All notable changes to this project are documented here.
 
 ---
 
-## [Unreleased]
+## [5.1.0] - 2026-12-13
 
-These fixes close cases where a configured check could pass without working. Some passwords and options that 5.0.0 accepted are now rejected.
+These fixes close cases where a configured check could pass without working. Upgrading is recommended for every 5.0.0 user.
+
+### Upgrading from 5.0.0
+
+No API is removed, but some passwords and options that 5.0.0 accepted are now rejected:
+
+- Fuzzy blocklist matching now counts insertions and deletions, so more passwords match a blocklist term
+- Invalid options that 5.0.0 ignored or accepted (`NaN` matching options, an out-of-range `hibpDebounceMs`, invalid limits passed to the standalone `lengthValidator` or `blocklistValidator`) are now reported as errors, and the password is not accepted
+- A breach check that cannot read a complete response from the service now reports `Unable to verify password against breach database. Please try again later.` instead of passing
+- `customDistanceCalculator` still works but emits a deprecation warning; see Deprecated below
 
 ### Security
 

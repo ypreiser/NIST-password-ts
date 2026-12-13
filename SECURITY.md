@@ -9,7 +9,7 @@ Security fixes are released for the latest major version.
 | 5.x     | Yes       |
 | < 5.0   | No        |
 
-Versions before 4.0.0 contain known security issues that are fixed in 4.0.0, and 4.0.0 accepts `minLength: 0`, which disables the minimum length; that is fixed in 5.0.0 (see [CHANGELOG.md](CHANGELOG.md)). Please upgrade.
+Versions before 4.0.0 contain known security issues that are fixed in 4.0.0, and 4.0.0 accepts `minLength: 0`, which disables the minimum length; that is fixed in 5.0.0. In 5.0.0, a malformed or partial response from the breach service, or `NaN` fuzzy-matching options, can let a password pass a check that did not work; that is fixed in 5.1.0 (see [CHANGELOG.md](CHANGELOG.md)). Please upgrade to the latest 5.x release.
 
 ## Reporting a vulnerability
 
