@@ -5,7 +5,7 @@ tests/
 # Configuration files
 .eslintrc.js
 .eslintrc.json
-vite.config.ts
+vite.config.mts
 tsconfig.json
 vitest.config.ts
 
