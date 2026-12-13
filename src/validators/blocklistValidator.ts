@@ -7,6 +7,10 @@ import {
 } from "./inputValidator";
 import { caseFold } from "../utils/caseFold";
 import { getCodePointLength } from "../utils/utf8Length";
+import {
+  warnDeprecated,
+  CUSTOM_DISTANCE_CALCULATOR_DEPRECATION,
+} from "../utils/deprecation";
 
 /**
  * Validates a password against a blocklist, allowing for fuzzy matching.
@@ -25,7 +29,7 @@ import { getCodePointLength } from "../utils/utf8Length";
  * @param {number} [options.matchingSensitivity=0.25] - Controls matching strictness based on term length. Default is 0.25 (25%).
  * @param {number} [options.minEditDistance] - Legacy parameter, currently unused. Kept for backward compatibility.
  * @param {number} [options.maxEditDistance=5] - Maximum character differences allowed for fuzzy matches. Default is 5.
- * @param {function} [options.customDistanceCalculator] - Custom function to calculate edit distance.
+ * @param {function} [options.customDistanceCalculator] - Deprecated, removed in 6.0.0. Custom function returning the fuzzy tolerance for a term. Use `matchingSensitivity` and `maxEditDistance` instead.
  * @param {boolean} [options.trimWhitespace=true] - Whether to trim leading/trailing whitespace from blocklist terms. Default is true.
  * @param {number} [options.errorLimit=Infinity] - Maximum number of errors to report. Default is Infinity.
  * @returns {ValidationResult} - An object containing a boolean indicating validity and an array of error messages.
@@ -81,6 +85,7 @@ export type BlocklistOptions = {
   matchingSensitivity?: number;
   minEditDistance?: number;
   maxEditDistance?: number;
+  /** @deprecated Deprecated since 5.1.0, removed in 6.0.0. Use `matchingSensitivity` and `maxEditDistance` instead. */
   customDistanceCalculator?: (term: string, password: string) => number;
   trimWhitespace?: boolean;
   errorLimit?: number;
@@ -131,6 +136,13 @@ export function matchBlocklist(
   // (emoji etc.) count as one edit, not two.
   const foldedPassword = caseFold(password);
   const passwordSymbols = [...foldedPassword];
+
+  if (typeof customDistanceCalculator === "function") {
+    warnDeprecated(
+      CUSTOM_DISTANCE_CALCULATOR_DEPRECATION.code,
+      CUSTOM_DISTANCE_CALCULATOR_DEPRECATION.message
+    );
+  }
 
   // Helper: Calculate fuzzy tolerance
   const calculateFuzzyTolerance = (term: string): number => {

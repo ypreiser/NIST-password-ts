@@ -21,6 +21,10 @@ These fixes close cases where a configured check could pass without working. Som
 - **The standalone `blocklistValidator` validates its options** like `validatePassword` and `PasswordValidator`: an invalid `matchingSensitivity`, `maxEditDistance` or `customDistanceCalculator`, a blocklist that is not an array, or a non-string entry makes the result invalid with the configuration error. `null` and `undefined` still mean "no blocklist"
 - `customDistanceCalculator`, when given, must be a function. A value that is not a function is reported, and is never called
 
+### Deprecated
+
+- **`customDistanceCalculator` will be removed in 6.0.0.** Use `matchingSensitivity` (tolerance as a share of the term length) and `maxEditDistance` (upper bound) instead. The option still works in 5.x. It is marked `@deprecated` in the type declarations, and the first validation in a process that passes a calculator emits a `DeprecationWarning` with code `NIST_PASSWORD_DEP001` (in browsers, a `console.warn`). In Node.js, `--no-deprecation` silences the warning and `--throw-deprecation` turns it into an error, which helps find remaining uses
+
 ### Fixed
 
 - A blocklist containing a non-string entry (`null`, a number, or a hole in a sparse array) made validation throw `TypeError`. It now returns `Blocklist entries must be strings.`

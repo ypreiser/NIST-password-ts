@@ -290,7 +290,7 @@ A term matches when some part of the password, of any length, is within the tole
 
 - `matchingSensitivity` must be a number from 0 to 1, and `maxEditDistance` a number of at least 0 (`Infinity` means no cap). `NaN` is reported as an error.
 - Every blocklist entry must be a string. Any other entry is reported as `Blocklist entries must be strings.` and the password is not accepted.
-- `customDistanceCalculator`, when given, must be a function. If it returns anything other than a non-negative number, the term is matched exactly. An invalid setting never switches matching off.
+- **`customDistanceCalculator` is deprecated and will be removed in 6.0.0.** Use `matchingSensitivity` and `maxEditDistance` instead. Until then it still works, and the first validation that uses it reports a `DeprecationWarning` (in browsers, a `console.warn`). When given, it must be a function. If it returns anything other than a non-negative number, the term is matched exactly. An invalid setting never switches matching off.
 - The standalone `blocklistValidator` applies the same rules as `validatePassword`: invalid options or blocklist entries make the result invalid, with the configuration error as the message. `null` and `undefined` still mean "no blocklist".
 
 #### **3. HIBP Validation**
