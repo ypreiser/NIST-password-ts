@@ -18,7 +18,7 @@ describe("validatePassword hardening", () => {
     global.fetch = vi.fn().mockImplementation(async (url: string) => ({
       ok: true,
       text: async () =>
-        url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : "ABCDE:0",
+        url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : "0000000000000000000000000000000000A:0",
     }));
   };
 
@@ -26,7 +26,7 @@ describe("validatePassword hardening", () => {
     clearDebouncerCache();
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      text: async () => "ABCDE:0",
+      text: async () => "0000000000000000000000000000000000A:0",
     } as Response);
   });
 

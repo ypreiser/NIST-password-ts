@@ -200,13 +200,13 @@ describe("Input Validator", () => {
     it("should reject negative hibpDebounceMs", () => {
       const options = createOptions({ hibpDebounceMs: -100 });
       const result = validateInput("validPassword", options);
-      expect(result).toEqual(["HIBP debounce must be a non-negative number."]);
+      expect(result).toEqual(["HIBP debounce must be a finite number of milliseconds between 0 and 2147483647."]);
     });
 
     it("should reject invalid hibpDebounceMs type", () => {
       const options = createOptions({ hibpDebounceMs: "300" as any });
       const result = validateInput("validPassword", options);
-      expect(result).toEqual(["HIBP debounce must be a non-negative number."]);
+      expect(result).toEqual(["HIBP debounce must be a finite number of milliseconds between 0 and 2147483647."]);
     });
   });
 

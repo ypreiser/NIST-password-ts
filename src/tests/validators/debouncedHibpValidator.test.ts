@@ -29,7 +29,7 @@ describe('Debounced HIBP Validator', () => {
     it('should only call API once for rapid sequential calls', async () => {
       mockFetch({
         ok: true,
-        text: async () => 'ABCDE:0',
+        text: async () => '0000000000000000000000000000000000A:0',
       });
 
       const delay = 100;
@@ -57,7 +57,7 @@ describe('Debounced HIBP Validator', () => {
     it('should wait for debounce delay before calling API', async () => {
       mockFetch({
         ok: true,
-        text: async () => 'ABCDE:0',
+        text: async () => '0000000000000000000000000000000000A:0',
       });
 
       const delay = 200;
@@ -80,7 +80,7 @@ describe('Debounced HIBP Validator', () => {
     it('should reset timer when new call arrives', async () => {
       mockFetch({
         ok: true,
-        text: async () => 'ABCDE:0',
+        text: async () => '0000000000000000000000000000000000A:0',
       });
 
       const delay = 100;
@@ -109,7 +109,7 @@ describe('Debounced HIBP Validator', () => {
     it('should call API separately for calls after debounce completes', async () => {
       mockFetch({
         ok: true,
-        text: async () => 'ABCDE:0',
+        text: async () => '0000000000000000000000000000000000A:0',
       });
 
       const delay = 100;
@@ -138,7 +138,7 @@ describe('Debounced HIBP Validator', () => {
 
       mockFetch({
         ok: true,
-        text: async () => `${suffix}:1337\nOTHERHASH:42`,
+        text: async () => `${suffix}:1337\n0000000000000000000000000000000000C:42`,
       });
 
       const promise = debouncedHibpValidator(password, 50);
@@ -194,7 +194,7 @@ describe('Debounced HIBP Validator', () => {
       const sha1 = await generateSHA1(breachedPassword);
       global.fetch = vi.fn().mockImplementation(async (url: string) => ({
         ok: true,
-        text: async () => (url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : 'ABCDE:0'),
+        text: async () => (url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : '0000000000000000000000000000000000A:0'),
       }));
     };
 
@@ -258,7 +258,7 @@ describe('Debounced HIBP Validator', () => {
     it('should work with zero delay (immediate execution)', async () => {
       mockFetch({
         ok: true,
-        text: async () => 'ABCDE:0',
+        text: async () => '0000000000000000000000000000000000A:0',
       });
 
       const promise = debouncedHibpValidator('password1', 0);

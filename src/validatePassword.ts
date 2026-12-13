@@ -1,5 +1,9 @@
 // nist-password-validator\src\validatePassword .ts
-import { lengthValidator, effectiveMaxLength } from "./validators/lengthValidator";
+import {
+  lengthValidator,
+  checkLength,
+  effectiveMaxLength,
+} from "./validators/lengthValidator";
 import { blocklistValidator } from "./validators/blocklistValidator";
 import {
   hibpValidator,
@@ -11,8 +15,13 @@ import {
   debouncedHibpValidator,
   HibpDebouncerCache,
 } from "./validators/debouncedHibpValidator";
-import { validateInput, validateOptions } from "./validators/inputValidator";
-import { getUtf8Length } from "./utils/utf8Length";
+import {
+  validateInput,
+  validateOptions,
+  isValidHibpDebounce,
+  isValidBlocklist,
+} from "./validators/inputValidator";
+import { getCodePointLength } from "./utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "./types";
 
 /**
@@ -44,7 +53,7 @@ export function exceedsMaxLength(password: string, maxLength?: number): boolean 
   // most cases without splitting a huge string into code points.
   if (password.length <= max) return false;
   if (password.length > 2 * max) return true;
-  return getUtf8Length(password) > max;
+  return getCodePointLength(password) > max;
 }
 
 /**
@@ -119,16 +128,16 @@ export async function runValidation(
   }
 
   // Length validation. The raw input is within the maximum here, so only the
-  // minimum (which applies to the trimmed password) can still fail.
-  addErrors(
-    lengthValidator(password, options.minLength, options.maxLength).errors
-  );
+  // minimum (which applies to the trimmed password) can still fail. Invalid
+  // limits were already reported by validateInput.
+  addErrors(checkLength(password, options.minLength, options.maxLength));
   if (errors.length >= errorLimit) {
     return result();
   }
 
-  // Blocklist validation
-  if (options.blocklist) {
+  // Blocklist validation. A blocklist that is not an array of strings was
+  // already reported by validateInput; the result is invalid either way.
+  if (Array.isArray(options.blocklist) && isValidBlocklist(options.blocklist)) {
     const blocklistResult = blocklistValidator(password, options.blocklist, {
       trimWhitespace: options.trimWhitespace,
       matchingSensitivity: options.matchingSensitivity,
@@ -147,7 +156,10 @@ export async function runValidation(
     const timeoutMs = isValidHibpTimeout(options.hibpTimeoutMs)
       ? options.hibpTimeoutMs
       : DEFAULT_HIBP_TIMEOUT_MS;
-    const hibpResult = options.hibpDebounceMs
+    // An invalid delay was reported by validateInput; it is never handed to a
+    // timer or used as a debouncer cache key.
+    const hibpResult =
+      isValidHibpDebounce(options.hibpDebounceMs) && options.hibpDebounceMs > 0
       ? await debouncedHibpValidator(
           password,
           options.hibpDebounceMs,

@@ -3,6 +3,62 @@
 import { ValidationOptions } from "../types";
 import { isValidHibpTimeout, MAX_HIBP_TIMEOUT_MS } from "./hibpValidator";
 
+/** Reported when a blocklist holds anything other than strings. */
+export const BLOCKLIST_ENTRY_ERROR = "Blocklist entries must be strings.";
+
+/** True when every entry of the blocklist is a string. */
+export function isValidBlocklist(blocklist: readonly unknown[]): boolean {
+  return blocklist.every((term) => typeof term === "string");
+}
+
+/** A number that is not NaN. */
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && !Number.isNaN(value);
+
+/**
+ * True when `value` is usable as an HIBP debounce delay: a finite number of
+ * milliseconds from 0 (no debouncing) up to the longest delay timers support.
+ * Runtimes treat a longer delay, or Infinity, as 1 ms.
+ */
+export function isValidHibpDebounce(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_HIBP_TIMEOUT_MS
+  );
+}
+
+/**
+ * True when `value` is usable as a length limit: a number of at least 1.
+ * Infinity is accepted for the maximum. 0, NaN, null and non-numbers are not.
+ */
+export function isValidLengthLimit(value: unknown): value is number {
+  return typeof value === "number" && value >= 1;
+}
+
+/**
+ * Validates a pair of length limits. `undefined` means "use the default".
+ * Shared by the pipeline and the standalone `lengthValidator`.
+ */
+export function validateLengthLimits(minLength: unknown, maxLength: unknown): string[] {
+  const errors: string[] = [];
+  if (minLength !== undefined && !isValidLengthLimit(minLength)) {
+    errors.push("Minimum length must be a positive number.");
+  }
+  if (maxLength !== undefined && !isValidLengthLimit(maxLength)) {
+    errors.push("Maximum length must be a positive number.");
+  }
+  if (
+    isValidLengthLimit(minLength) &&
+    isValidLengthLimit(maxLength) &&
+    minLength > maxLength
+  ) {
+    errors.push("Minimum length cannot be greater than maximum length.");
+  }
+  return errors;
+}
+
 /**
  * Validates the input password against various criteria.
  * @param {string} password - The password to validate.
@@ -45,54 +101,48 @@ export function validateInput(
 export function validateOptions(options: ValidationOptions): string[] {
   const errors: string[] = [];
 
-  // A length limit, when given, must be a number of at least 1. The check is
-  // on `!== undefined` rather than truthiness: 0, NaN and null are falsy and
-  // would otherwise slip through and silently disable the limit they stand for.
-  const isValidLength = (value: unknown): boolean =>
-    typeof value === "number" && value >= 1;
+  // Checked on `!== undefined` rather than truthiness: 0, NaN and null are
+  // falsy and would otherwise slip through and silently disable the limit.
+  errors.push(...validateLengthLimits(options.minLength, options.maxLength));
 
-  if (options.minLength !== undefined && !isValidLength(options.minLength)) {
-    errors.push("Minimum length must be a positive number.");
-  }
-
-  if (options.maxLength !== undefined && !isValidLength(options.maxLength)) {
-    errors.push("Maximum length must be a positive number.");
-  }
-  if (
-    options.minLength &&
-    options.maxLength &&
-    options.minLength > options.maxLength
-  ) {
-    errors.push("Minimum length cannot be greater than maximum length.");
-  }
-
-  if (options.blocklist) {
+  if (options.blocklist !== undefined && options.blocklist !== null) {
     if (!Array.isArray(options.blocklist)) {
       errors.push("Blocklist must be an array.");
+    } else if (!isValidBlocklist(options.blocklist)) {
+      errors.push(BLOCKLIST_ENTRY_ERROR);
     }
     // Note: Trimming is handled by blocklistValidator, no need to mutate here
   }
 
-  if (
-    options.matchingSensitivity &&
-    typeof options.matchingSensitivity !== "number"
-  ) {
-    errors.push("Matching sensitivity must be a number.");
+  // Checked on `!== undefined`, not truthiness: NaN is falsy and would
+  // otherwise pass, then turn every fuzzy tolerance into NaN and switch
+  // blocklist matching off altogether.
+  if (options.matchingSensitivity !== undefined) {
+    if (!isNumber(options.matchingSensitivity)) {
+      errors.push("Matching sensitivity must be a number.");
+    } else if (
+      options.matchingSensitivity < 0 ||
+      options.matchingSensitivity > 1
+    ) {
+      errors.push("Matching sensitivity must be between 0 and 1.");
+    }
+  }
+
+  // Infinity is accepted and means "no cap": the tolerance is then bounded by
+  // matchingSensitivity alone.
+  if (options.maxEditDistance !== undefined) {
+    if (!isNumber(options.maxEditDistance)) {
+      errors.push("Max tolerance must be a number.");
+    } else if (options.maxEditDistance < 0) {
+      errors.push("Max tolerance must be greater than or equal to 0.");
+    }
   }
 
   if (
-    options.matchingSensitivity &&
-    (options.matchingSensitivity < 0 || options.matchingSensitivity > 1)
+    options.customDistanceCalculator !== undefined &&
+    typeof options.customDistanceCalculator !== "function"
   ) {
-    errors.push("Matching sensitivity must be between 0 and 1.");
-  }
-
-  if (options.maxEditDistance && typeof options.maxEditDistance !== "number") {
-    errors.push("Max tolerance must be a number.");
-  }
-
-  if (options.maxEditDistance && options.maxEditDistance < 0) {
-    errors.push("Max tolerance must be greater than or equal to 0.");
+    errors.push("Custom distance calculator must be a function.");
   }
 
   if (options.errorLimit !== undefined) {
@@ -117,9 +167,11 @@ export function validateOptions(options: ValidationOptions): string[] {
 
   if (
     options.hibpDebounceMs !== undefined &&
-    (typeof options.hibpDebounceMs !== "number" || options.hibpDebounceMs < 0)
+    !isValidHibpDebounce(options.hibpDebounceMs)
   ) {
-    errors.push("HIBP debounce must be a non-negative number.");
+    errors.push(
+      `HIBP debounce must be a finite number of milliseconds between 0 and ${MAX_HIBP_TIMEOUT_MS}.`
+    );
   }
 
   return errors;

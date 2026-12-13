@@ -41,17 +41,25 @@ export function createDebouncerCache(): HibpDebouncerCache {
 
 /**
  * Returns a debounced HIBP validator for the given delay.
- * Reuses existing debouncers for the same delay value within a cache.
+ * Reuses the debouncer for the same delay value while it has calls waiting;
+ * idle debouncers are removed from the cache.
  */
 function getDebouncer(delayMs: number, cache: HibpDebouncerCache): DebouncedHibp {
-  let debouncer = cache.get(delayMs);
-  if (!debouncer) {
-    debouncer = createDebouncer(hibpValidatorForInput, delayMs, () => ({
-      isValid: false,
-      errors: [HIBP_SUPERSEDED_ERROR],
-    }));
-    cache.set(delayMs, debouncer);
-  }
+  const existing = cache.get(delayMs);
+  if (existing) return existing;
+
+  const debouncer: DebouncedHibp = createDebouncer(
+    hibpValidatorForInput,
+    delayMs,
+    () => ({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] }),
+    // Once its timer has fired the debouncer holds no waiting call: drop it,
+    // so a cache sees one entry per delay that is in use, not one per delay
+    // ever used. A later call with the same delay starts a fresh debouncer.
+    () => {
+      if (cache.get(delayMs) === debouncer) cache.delete(delayMs);
+    }
+  );
+  cache.set(delayMs, debouncer);
   return debouncer;
 }
 

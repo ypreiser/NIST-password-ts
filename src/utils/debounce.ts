@@ -20,12 +20,14 @@ const sameArgs = (a: unknown[], b: unknown[]): boolean =>
  * @param fn - The async function to debounce
  * @param delay - Delay in milliseconds
  * @param onSuperseded - Produces the value for a call that was replaced by a newer call with different arguments
+ * @param onIdle - Called when the timer fires and no call is waiting any more. The function being run may still be in flight; its callers are settled by it alone, so the debouncer can be dropped
  * @returns Debounced function that returns a promise
  */
 export function createDebouncer<T, A extends unknown[]>(
   fn: (...args: A) => Promise<T>,
   delay: number,
-  onSuperseded: (...args: A) => T
+  onSuperseded: (...args: A) => T,
+  onIdle?: () => void
 ): (...args: A) => Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let pendingCalls: PendingCall<T, A>[] = [];
@@ -56,6 +58,7 @@ export function createDebouncer<T, A extends unknown[]>(
         const callsToNotify = pendingCalls;
         pendingCalls = [];
         timeoutId = null;
+        onIdle?.();
 
         try {
           const result = await fn(...args);

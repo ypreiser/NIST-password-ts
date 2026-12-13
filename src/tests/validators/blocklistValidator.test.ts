@@ -135,7 +135,7 @@ describe("blocklistValidator", () => {
 
   describe("Edge Cases", () => {
     it("should bypass fuzzy matching for short terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "containsWithinDistance");
 
       const password = "testab";
       const shortTerm = "ab";
@@ -148,7 +148,7 @@ describe("blocklistValidator", () => {
     });
 
     it("should use fuzzy matching for longer terms", () => {
-      const levenshteinSpy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
+      const levenshteinSpy = vi.spyOn(levenshteinModule, "containsWithinDistance");
 
       const password = "testlongerterm";
       const longTerm = "longerterm";
@@ -322,7 +322,7 @@ describe("blocklistValidator", () => {
 
   describe("Exact matching (tolerance 0)", () => {
     it("should find the term with a substring search, without edit distance", () => {
-      const spy = vi.spyOn(levenshteinModule, "boundedWindowDistance");
+      const spy = vi.spyOn(levenshteinModule, "containsWithinDistance");
       spy.mockClear(); // earlier tests spy on the same function
       const result = blocklistValidator("xx-hunter2-xx", ["hunter2"], { matchingSensitivity: 0 });
       expect(result.isValid).toBe(false);
