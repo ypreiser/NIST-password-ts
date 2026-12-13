@@ -20,7 +20,7 @@ describe('HIBP Password Validator', () => {
   describe('Happy Path', () => {
     it('should validate a password not found in breaches', async () => {
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () => '0000000000000000000000000000000000A:2\n0000000000000000000000000000000000B:3',
       });
 
@@ -33,7 +33,7 @@ describe('HIBP Password Validator', () => {
 
     it('should accept a CRLF response with padding records and a trailing newline', async () => {
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () =>
           '0000000000000000000000000000000000A:0\r\n0000000000000000000000000000000000B:7\r\n',
       });
@@ -45,7 +45,7 @@ describe('HIBP Password Validator', () => {
     it('should match the suffix case-insensitively', async () => {
       const password = 'password123';
       const suffix = (await generateSHA1(password)).substring(5).toLowerCase();
-      mockFetch({ ok: true, text: async () => `${suffix}:3` });
+      mockFetch({ ok: true, status: 200, text: async () => `${suffix}:3` });
 
       const result = await hibpValidator(password);
       expect(result.isValid).toBe(false);
@@ -57,7 +57,7 @@ describe('HIBP Password Validator', () => {
       const suffix = sha1.substring(5);
 
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () => `${suffix}:1337\n0000000000000000000000000000000000C:42`,
       });
 
@@ -109,7 +109,28 @@ describe('HIBP Password Validator', () => {
       ['a negative count', '0000000000000000000000000000000000A:-1'],
       ['a valid record followed by garbage', '0000000000000000000000000000000000A:1\n<html>'],
     ])('should fail closed on %s', async (_label, body) => {
-      mockFetch({ ok: true, text: async () => body });
+      mockFetch({ ok: true, status: 200, text: async () => body });
+
+      const result = await hibpValidator('password123');
+      expect(result).toEqual<ValidationResult>({
+        isValid: false,
+        errors: ['Unable to verify password against breach database. Please try again later.'],
+      });
+    });
+
+    // Only 200 carries a complete range; a partial body with valid records
+    // must not pass as "not breached".
+    it.each([
+      [206, '0000000000000000000000000000000000A:0'],
+      [204, ''],
+      [203, '0000000000000000000000000000000000A:0'],
+    ])('should fail closed on HTTP %i', async (status, body) => {
+      mockFetch({
+        ok: true,
+        status,
+        headers: new Headers({ 'Content-Range': 'bytes 0-37/90000' }),
+        text: async () => body,
+      });
 
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
@@ -137,7 +158,7 @@ describe('HIBP Password Validator', () => {
   describe('Edge Cases', () => {
     it('should handle passwords with special characters correctly', async () => {
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () => '0000000000000000000000000000000000A:0',
       });
 
@@ -151,7 +172,7 @@ describe('HIBP Password Validator', () => {
     it('should handle extremely long passwords', async () => {
       const longPassword = 'a'.repeat(1000);
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () => '0000000000000000000000000000000000A:0',
       });
 
@@ -168,7 +189,7 @@ describe('HIBP Password Validator', () => {
       const suffix = sha1.substring(5);
 
       mockFetch({
-        ok: true,
+        ok: true, status: 200,
         text: async () => `${suffix}:0\n0000000000000000000000000000000000C:42`,
       });
 
@@ -203,7 +224,7 @@ describe('HIBP Password Validator', () => {
     it('should return the verification error when the response body stalls', async () => {
       vi.useFakeTimers();
       global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
+        ok: true, status: 200,
         text: () => new Promise<string>(() => {}), // headers arrive, body never does
       } as Response);
 
@@ -235,7 +256,7 @@ describe('HIBP Password Validator', () => {
       const clear = vi.spyOn(globalThis, 'clearTimeout');
       global.fetch = vi.fn().mockImplementation(
         () => new Promise((resolve) =>
-          setTimeout(() => resolve({ ok: true, text: async () => '0000000000000000000000000000000000A:0' }), 20))
+          setTimeout(() => resolve({ ok: true, status: 200, text: async () => '0000000000000000000000000000000000A:0' }), 20))
       );
 
       const result = await hibpValidator('SecurePass123!', 2000);
@@ -253,7 +274,7 @@ describe('HIBP Password Validator', () => {
           delays.push(ms);
           return realSetTimeout(fn, ms);
         }) as typeof setTimeout);
-        global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => '0000000000000000000000000000000000A:0' } as Response);
+        global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '0000000000000000000000000000000000A:0' } as Response);
 
         const result = await hibpValidator('SecurePass123!', timeout);
 

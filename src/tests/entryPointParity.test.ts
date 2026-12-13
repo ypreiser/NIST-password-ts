@@ -25,7 +25,7 @@ const entryPoints: Array<[string, Validate]> = [
 describe.each(entryPoints)("%s", (_name, validate) => {
   beforeEach(() => {
     clearDebouncerCache();
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "0000000000000000000000000000000000A:0" } as Response);
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => "0000000000000000000000000000000000A:0" } as Response);
   });
 
   afterEach(() => {
@@ -235,7 +235,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
       // answers after 50 ms and must not be cut off as "unable to verify".
       global.fetch = vi.fn().mockImplementation(
         () => new Promise((resolve) =>
-          setTimeout(() => resolve({ ok: true, text: async () => "0000000000000000000000000000000000A:0" }), 50))
+          setTimeout(() => resolve({ ok: true, status: 200, text: async () => "0000000000000000000000000000000000A:0" }), 50))
       );
 
       const result = await validate("a long enough passphrase", { hibpTimeoutMs: timeout });

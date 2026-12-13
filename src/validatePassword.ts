@@ -4,7 +4,10 @@ import {
   checkLength,
   effectiveMaxLength,
 } from "./validators/lengthValidator";
-import { blocklistValidator } from "./validators/blocklistValidator";
+import {
+  blocklistValidator,
+  matchBlocklist,
+} from "./validators/blocklistValidator";
 import {
   hibpValidator,
   hibpValidatorForInput,
@@ -138,7 +141,9 @@ export async function runValidation(
   // Blocklist validation. A blocklist that is not an array of strings was
   // already reported by validateInput; the result is invalid either way.
   if (Array.isArray(options.blocklist) && isValidBlocklist(options.blocklist)) {
-    const blocklistResult = blocklistValidator(password, options.blocklist, {
+    // Options were validated above; matchBlocklist still falls back to exact
+    // matching for any unusable tolerance and never calls a non-function.
+    const blocklistResult = matchBlocklist(password, options.blocklist, {
       trimWhitespace: options.trimWhitespace,
       matchingSensitivity: options.matchingSensitivity,
       maxEditDistance: options.maxEditDistance,

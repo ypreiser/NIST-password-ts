@@ -3,17 +3,81 @@
 import { ValidationOptions } from "../types";
 import { isValidHibpTimeout, MAX_HIBP_TIMEOUT_MS } from "./hibpValidator";
 
-/** Reported when a blocklist holds anything other than strings. */
-export const BLOCKLIST_ENTRY_ERROR = "Blocklist entries must be strings.";
-
-/** True when every entry of the blocklist is a string. */
-export function isValidBlocklist(blocklist: readonly unknown[]): boolean {
-  return blocklist.every((term) => typeof term === "string");
-}
-
 /** A number that is not NaN. */
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && !Number.isNaN(value);
+
+/** Reported when a blocklist holds anything other than strings. */
+export const BLOCKLIST_ENTRY_ERROR = "Blocklist entries must be strings.";
+
+/**
+ * True when every entry of the blocklist is a string. Uses `for...of`, not
+ * `every()`: `every()` skips the holes of a sparse array, which the matcher's
+ * own `for...of` then visits as `undefined`.
+ */
+export function isValidBlocklist(blocklist: readonly unknown[]): boolean {
+  for (const term of blocklist) {
+    if (typeof term !== "string") return false;
+  }
+  return true;
+}
+
+/**
+ * Validates a blocklist. `undefined` and `null` mean "no blocklist".
+ * Shared by the pipeline and the standalone `blocklistValidator`.
+ */
+export function validateBlocklist(blocklist: unknown): string[] {
+  if (blocklist === undefined || blocklist === null) return [];
+  if (!Array.isArray(blocklist)) return ["Blocklist must be an array."];
+  return isValidBlocklist(blocklist) ? [] : [BLOCKLIST_ENTRY_ERROR];
+}
+
+/** The options that control fuzzy blocklist matching. */
+export type MatchingOptions = {
+  matchingSensitivity?: unknown;
+  maxEditDistance?: unknown;
+  customDistanceCalculator?: unknown;
+};
+
+/**
+ * Validates the fuzzy matching options. `undefined` means "use the default".
+ * Shared by the pipeline and the standalone `blocklistValidator`.
+ *
+ * Checked on `!== undefined`, not truthiness: NaN is falsy and would otherwise
+ * pass, then turn every fuzzy tolerance into NaN.
+ */
+export function validateMatchingOptions(options: MatchingOptions): string[] {
+  const errors: string[] = [];
+  const { matchingSensitivity, maxEditDistance, customDistanceCalculator } =
+    options;
+
+  if (matchingSensitivity !== undefined) {
+    if (!isNumber(matchingSensitivity)) {
+      errors.push("Matching sensitivity must be a number.");
+    } else if (matchingSensitivity < 0 || matchingSensitivity > 1) {
+      errors.push("Matching sensitivity must be between 0 and 1.");
+    }
+  }
+
+  // Infinity is accepted and means "no cap": the tolerance is then bounded by
+  // matchingSensitivity alone.
+  if (maxEditDistance !== undefined) {
+    if (!isNumber(maxEditDistance)) {
+      errors.push("Max tolerance must be a number.");
+    } else if (maxEditDistance < 0) {
+      errors.push("Max tolerance must be greater than or equal to 0.");
+    }
+  }
+
+  if (
+    customDistanceCalculator !== undefined &&
+    typeof customDistanceCalculator !== "function"
+  ) {
+    errors.push("Custom distance calculator must be a function.");
+  }
+
+  return errors;
+}
 
 /**
  * True when `value` is usable as an HIBP debounce delay: a finite number of
@@ -105,45 +169,8 @@ export function validateOptions(options: ValidationOptions): string[] {
   // falsy and would otherwise slip through and silently disable the limit.
   errors.push(...validateLengthLimits(options.minLength, options.maxLength));
 
-  if (options.blocklist !== undefined && options.blocklist !== null) {
-    if (!Array.isArray(options.blocklist)) {
-      errors.push("Blocklist must be an array.");
-    } else if (!isValidBlocklist(options.blocklist)) {
-      errors.push(BLOCKLIST_ENTRY_ERROR);
-    }
-    // Note: Trimming is handled by blocklistValidator, no need to mutate here
-  }
-
-  // Checked on `!== undefined`, not truthiness: NaN is falsy and would
-  // otherwise pass, then turn every fuzzy tolerance into NaN and switch
-  // blocklist matching off altogether.
-  if (options.matchingSensitivity !== undefined) {
-    if (!isNumber(options.matchingSensitivity)) {
-      errors.push("Matching sensitivity must be a number.");
-    } else if (
-      options.matchingSensitivity < 0 ||
-      options.matchingSensitivity > 1
-    ) {
-      errors.push("Matching sensitivity must be between 0 and 1.");
-    }
-  }
-
-  // Infinity is accepted and means "no cap": the tolerance is then bounded by
-  // matchingSensitivity alone.
-  if (options.maxEditDistance !== undefined) {
-    if (!isNumber(options.maxEditDistance)) {
-      errors.push("Max tolerance must be a number.");
-    } else if (options.maxEditDistance < 0) {
-      errors.push("Max tolerance must be greater than or equal to 0.");
-    }
-  }
-
-  if (
-    options.customDistanceCalculator !== undefined &&
-    typeof options.customDistanceCalculator !== "function"
-  ) {
-    errors.push("Custom distance calculator must be a function.");
-  }
+  errors.push(...validateBlocklist(options.blocklist));
+  errors.push(...validateMatchingOptions(options));
 
   if (options.errorLimit !== undefined) {
     if (

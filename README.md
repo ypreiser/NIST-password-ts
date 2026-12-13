@@ -290,7 +290,8 @@ A term matches when some part of the password, of any length, is within the tole
 
 - `matchingSensitivity` must be a number from 0 to 1, and `maxEditDistance` a number of at least 0 (`Infinity` means no cap). `NaN` is reported as an error.
 - Every blocklist entry must be a string. Any other entry is reported as `Blocklist entries must be strings.` and the password is not accepted.
-- If a `customDistanceCalculator` returns anything other than a non-negative number, the term is matched exactly. An invalid setting never switches matching off.
+- `customDistanceCalculator`, when given, must be a function. If it returns anything other than a non-negative number, the term is matched exactly. An invalid setting never switches matching off.
+- The standalone `blocklistValidator` applies the same rules as `validatePassword`: invalid options or blocklist entries make the result invalid, with the configuration error as the message. `null` and `undefined` still mean "no blocklist".
 
 #### **3. HIBP Validation**
 
@@ -302,7 +303,7 @@ import { hibpValidator } from "nist-password-validator";
 hibpValidator("mypassword123").then((result) => console.log(result.errors));
 ```
 
-The lookup has a deadline (`hibpTimeoutMs`, default 5000 ms) that covers both the request and the response body. If the service fails, does not answer in time, or answers with something that is not a range response (an empty body, an HTML error page, malformed records), validation returns `Unable to verify password against breach database. Please try again later.` and the password is not accepted.
+The lookup has a deadline (`hibpTimeoutMs`, default 5000 ms) that covers both the request and the response body. If the service fails, does not answer in time, or answers with anything other than HTTP 200 and a complete range response (a partial `206` response, an empty body, an HTML error page, malformed records), validation returns `Unable to verify password against breach database. Please try again later.` and the password is not accepted.
 
 #### **When to run the breach check**
 

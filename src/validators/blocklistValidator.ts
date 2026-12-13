@@ -1,6 +1,10 @@
 // nist-password-validator\src\validators\blocklistValidator.ts
 import { containsWithinDistance } from "../utils/levenshteinDistance";
-import { BLOCKLIST_ENTRY_ERROR, isValidBlocklist } from "./inputValidator";
+import {
+  isValidBlocklist,
+  validateBlocklist,
+  validateMatchingOptions,
+} from "./inputValidator";
 import { caseFold } from "../utils/caseFold";
 import { getCodePointLength } from "../utils/utf8Length";
 
@@ -9,6 +13,11 @@ import { getCodePointLength } from "../utils/utf8Length";
  *
  * Uses Levenshtein distance to detect passwords that are too similar to blocked terms,
  * preventing common variations like "p@ssw0rd" when "password" is blocked.
+ *
+ * The options are validated as `validatePassword` validates them. An invalid
+ * blocklist (not an array, or an entry that is not a string) or invalid
+ * matching options (`NaN`, out of range, a calculator that is not a function)
+ * make the result invalid, with the configuration errors as the messages.
  *
  * @param {string} password - The password to validate.
  * @param {string[] | null | undefined} blocklist - The list of blocked terms.
@@ -52,14 +61,40 @@ import { getCodePointLength } from "../utils/utf8Length";
 export function blocklistValidator(
   password: string,
   blocklist: string[] | null | undefined,
-  options: {
-    matchingSensitivity?: number;
-    minEditDistance?: number;
-    maxEditDistance?: number;
-    customDistanceCalculator?: (term: string, password: string) => number;
-    trimWhitespace?: boolean;
-    errorLimit?: number;
-  } = {}
+  options: BlocklistOptions = {}
+): { isValid: boolean; errors: string[] } {
+  // The same configuration rules as validatePassword and PasswordValidator.
+  // JavaScript callers and configuration loaded at runtime can pass anything:
+  // invalid configuration is reported, never thrown and never ignored.
+  const configErrors = [
+    ...validateBlocklist(blocklist),
+    ...validateMatchingOptions(options),
+  ];
+  if (configErrors.length > 0) {
+    return { isValid: false, errors: configErrors };
+  }
+  return matchBlocklist(password, blocklist, options);
+}
+
+/** Options of {@link blocklistValidator}. */
+export type BlocklistOptions = {
+  matchingSensitivity?: number;
+  minEditDistance?: number;
+  maxEditDistance?: number;
+  customDistanceCalculator?: (term: string, password: string) => number;
+  trimWhitespace?: boolean;
+  errorLimit?: number;
+};
+
+/**
+ * Matches a password against a blocklist without validating the options.
+ * Used by the validation pipeline, which reports invalid options itself; it
+ * still never throws on them and never lets them switch matching off.
+ */
+export function matchBlocklist(
+  password: string,
+  blocklist: string[] | null | undefined,
+  options: BlocklistOptions = {}
 ): { isValid: boolean; errors: string[] } {
   const {
     matchingSensitivity = 0.25,
@@ -75,10 +110,9 @@ export function blocklistValidator(
     return { isValid: true, errors };
   }
 
-  // JavaScript callers and configuration loaded at runtime can put anything in
-  // the array. Fail closed with a result rather than throwing on `.trim()`.
+  // Never throw on `.trim()`: an invalid blocklist is reported by the caller.
   if (!isValidBlocklist(blocklist)) {
-    return { isValid: false, errors: [BLOCKLIST_ENTRY_ERROR] };
+    return { isValid: false, errors: validateBlocklist(blocklist) };
   }
 
   // Preprocess blocklist: folded term (used for matching) -> term as reported
@@ -100,12 +134,13 @@ export function blocklistValidator(
 
   // Helper: Calculate fuzzy tolerance
   const calculateFuzzyTolerance = (term: string): number => {
-    const tolerance = customDistanceCalculator
-      ? customDistanceCalculator(term, password)
-      : Math.min(
-          Math.floor(getCodePointLength(term) * matchingSensitivity),
-          maxEditDistance
-        );
+    const tolerance =
+      typeof customDistanceCalculator === "function"
+        ? customDistanceCalculator(term, password)
+        : Math.min(
+            Math.floor(getCodePointLength(term) * matchingSensitivity),
+            maxEditDistance
+          );
     // A tolerance that is not a non-negative number (NaN from an invalid
     // matchingSensitivity or maxEditDistance, a negative or non-numeric value
     // from a custom calculator) must never switch matching off: fall back to

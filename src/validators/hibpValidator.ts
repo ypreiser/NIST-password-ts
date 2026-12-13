@@ -134,7 +134,10 @@ export async function hibpValidator(
       },
       signal: controller.signal,
     });
-    if (!response.ok) {
+    // Only 200 carries a complete range. Other 2xx statuses (206 Partial
+    // Content, 204 No Content, ...) may hold some valid records but not the
+    // whole range, so the absence of the suffix would prove nothing.
+    if (response.status !== 200) {
       throw new Error(
         `Failed to check password against HaveIBeenPwned API. Status: ${response.status}`
       );

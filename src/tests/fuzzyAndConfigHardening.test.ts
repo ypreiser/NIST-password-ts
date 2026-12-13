@@ -4,7 +4,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { validatePassword } from "../validatePassword";
 import { PasswordValidator } from "../utils/createPasswordValidator";
-import { blocklistValidator } from "../validators/blocklistValidator";
+import {
+  blocklistValidator,
+  matchBlocklist,
+} from "../validators/blocklistValidator";
 import { lengthValidator } from "../validators/lengthValidator";
 import { validateOptions } from "../validators/inputValidator";
 import {
@@ -134,12 +137,6 @@ describe("invalid fuzzy options never disable exact matching", () => {
     }
   );
 
-  it("should fall back to exact matching in the standalone validator", () => {
-    for (const option of [{ matchingSensitivity: NaN }, { maxEditDistance: NaN }]) {
-      expect(blocklistValidator("zzexamplezz", ["example"], option).isValid).toBe(false);
-    }
-  });
-
   it("should reject a non-function customDistanceCalculator", () => {
     expect(
       validateOptions({ customDistanceCalculator: 3 as unknown as () => number })
@@ -148,6 +145,107 @@ describe("invalid fuzzy options never disable exact matching", () => {
 
   it("should still accept matchingSensitivity 0 and maxEditDistance Infinity", () => {
     expect(validateOptions({ matchingSensitivity: 0, maxEditDistance: Infinity })).toEqual([]);
+  });
+});
+
+describe("standalone blocklistValidator configuration", () => {
+  // The password does not contain the term at all: a validator that ignored
+  // invalid configuration would report it as valid.
+  it.each<[string, Record<string, unknown>, string]>([
+    ["matchingSensitivity: NaN", { matchingSensitivity: NaN }, "Matching sensitivity must be a number."],
+    ["matchingSensitivity: 2", { matchingSensitivity: 2 }, "Matching sensitivity must be between 0 and 1."],
+    ["maxEditDistance: NaN", { maxEditDistance: NaN }, "Max tolerance must be a number."],
+    ["maxEditDistance: -1", { maxEditDistance: -1 }, "Max tolerance must be greater than or equal to 0."],
+    ["maxEditDistance: null", { maxEditDistance: null }, "Max tolerance must be a number."],
+    ["customDistanceCalculator: 3", { customDistanceCalculator: 3 }, "Custom distance calculator must be a function."],
+  ])("should report %s like validatePassword does", async (_label, option, message) => {
+    expect(blocklistValidator("unrelated", ["example"], option)).toEqual({
+      isValid: false,
+      errors: [message],
+    });
+
+    const viaPipeline = await validatePassword("an unrelated long password", {
+      blocklist: ["example"],
+      hibpCheck: false,
+      ...option,
+    });
+    // The pipeline also runs matching (an out-of-range tolerance may add a
+    // match); what matters is that the configuration error is reported.
+    expect(viaPipeline.isValid).toBe(false);
+    expect(viaPipeline.errors[0]).toBe(message);
+  });
+
+  it("should report a blocklist that is not an array", () => {
+    expect(blocklistValidator("unrelated", "example" as unknown as string[])).toEqual({
+      isValid: false,
+      errors: ["Blocklist must be an array."],
+    });
+  });
+
+  it("should still treat null and undefined as no blocklist", () => {
+    expect(blocklistValidator("unrelated", null)).toEqual({ isValid: true, errors: [] });
+    expect(blocklistValidator("unrelated", undefined)).toEqual({ isValid: true, errors: [] });
+  });
+});
+
+describe("non-function customDistanceCalculator", () => {
+  const options = {
+    blocklist: ["example"],
+    hibpCheck: false,
+    customDistanceCalculator: 3 as unknown as () => number,
+  };
+  const password = "a long password with example";
+
+  it("should return a result, not throw, from every entry point", async () => {
+    const fromPipeline = await validatePassword(password, options);
+    expect(fromPipeline.isValid).toBe(false);
+    expect(fromPipeline.errors).toContain("Custom distance calculator must be a function.");
+    // The blocklist still runs, with the default tolerance
+    expect(fromPipeline.errors).toContain(BLOCKED);
+
+    expect(await new PasswordValidator(options).validate(password)).toEqual(fromPipeline);
+    expect(await new PasswordValidator().validate(password, options)).toEqual(fromPipeline);
+
+    expect(blocklistValidator(password, ["example"], options)).toEqual({
+      isValid: false,
+      errors: ["Custom distance calculator must be a function."],
+    });
+  });
+});
+
+describe("sparse blocklist arrays", () => {
+  // `every()` skips holes; the matcher's `for...of` visits them as undefined
+  const sparse = (): string[] => {
+    const list = new Array<string>(3);
+    list[1] = "example";
+    return list;
+  };
+
+  it("should return a result, not throw, from every entry point", async () => {
+    const expected = { isValid: false, errors: ["Blocklist entries must be strings."] };
+    expect(blocklistValidator("unrelated", new Array(1))).toEqual(expected);
+    expect(blocklistValidator("unrelated", sparse())).toEqual(expected);
+
+    const options = { blocklist: sparse(), hibpCheck: false };
+    expect(await validatePassword("an unrelated long password", options)).toEqual(expected);
+    expect(await new PasswordValidator(options).validate("an unrelated long password")).toEqual(
+      expected
+    );
+  });
+});
+
+describe("matchBlocklist (pipeline matcher)", () => {
+  it("should not throw on invalid input it is never meant to receive", () => {
+    expect(matchBlocklist("unrelated", new Array(1))).toEqual({
+      isValid: false,
+      errors: ["Blocklist entries must be strings."],
+    });
+    expect(
+      matchBlocklist("zzexamplezz", ["example"], {
+        customDistanceCalculator: 3 as unknown as () => number,
+        matchingSensitivity: NaN,
+      })
+    ).toEqual({ isValid: false, errors: [BLOCKED] });
   });
 });
 
@@ -222,7 +320,7 @@ describe("debouncer cache lifecycle", () => {
     vi.useFakeTimers();
     global.fetch = vi
       .fn()
-      .mockResolvedValue({ ok: true, text: async () => PADDING } as Response);
+      .mockResolvedValue({ ok: true, status: 200, text: async () => PADDING } as Response);
   });
 
   afterEach(() => {
@@ -241,6 +339,22 @@ describe("debouncer cache lifecycle", () => {
     await expect(Promise.all(pending)).resolves.toEqual(
       Array(4).fill({ isValid: true, errors: [] })
     );
+    expect(cache.size).toBe(0);
+  });
+
+  it("should not remove a newer debouncer that replaced the one going idle", async () => {
+    const cache = createDebouncerCache();
+    const first = debouncedHibpValidator("password", 50, cache);
+    cache.clear(); // e.g. clearDebouncerCache() between tests
+    await vi.advanceTimersByTimeAsync(10);
+    const second = debouncedHibpValidator("password", 50, cache);
+    expect(cache.size).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(45); // the first debouncer fires and goes idle
+    expect(cache.size).toBe(1); // the second one is still waiting and still cached
+
+    await vi.advanceTimersByTimeAsync(10);
+    await Promise.all([first, second]);
     expect(cache.size).toBe(0);
   });
 
