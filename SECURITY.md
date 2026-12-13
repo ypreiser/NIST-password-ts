@@ -6,10 +6,10 @@ Security fixes are released for the latest major version.
 
 | Version | Supported |
 | ------- | --------- |
-| 4.x     | Yes       |
-| < 4.0   | No        |
+| 5.x     | Yes       |
+| < 5.0   | No        |
 
-Versions before 4.0.0 contain known security issues that are fixed in 4.0.0 (see [CHANGELOG.md](CHANGELOG.md)). Please upgrade.
+Versions before 4.0.0 contain known security issues that are fixed in 4.0.0, and 4.0.0 accepts `minLength: 0`, which disables the minimum length; that is fixed in 5.0.0 (see [CHANGELOG.md](CHANGELOG.md)). Please upgrade.
 
 ## Reporting a vulnerability
 
