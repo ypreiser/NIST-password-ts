@@ -1,6 +1,11 @@
 // src/utils/deprecation.ts
 
-/** Deprecation codes already reported in this process. */
+/**
+ * Deprecation codes already reported by this copy of the module. Deliberately
+ * module-scoped, not global: an application that loads both the CommonJS and
+ * the ES module build has two copies and may see a warning twice. That is
+ * harmless and avoids shared global state.
+ */
 const reported = new Set<string>();
 
 type WarningProcess = {
@@ -11,7 +16,8 @@ type WarningProcess = {
 };
 
 /**
- * Reports a deprecation once per process (or page).
+ * Reports a deprecation once per loaded copy of this package (normally once
+ * per process or page).
  *
  * In Node.js this is a standard `DeprecationWarning`, so `--no-deprecation`
  * silences it, `--throw-deprecation` turns it into an error, and

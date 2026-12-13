@@ -18,12 +18,12 @@ These fixes close cases where a configured check could pass without working. Som
 - **Fuzzy matching finds insertions and deletions.** The blocklist compared terms only with parts of the password of the same length, so `examXple` and `exmple` were not matched against `example` with a tolerance of 1. Matching now uses approximate substring search (any length), so more passwords are rejected. Memory stays proportional to the term length, and run time stays in the same range (a few milliseconds for a 100,000-character password)
 - **The standalone `lengthValidator` validates its limits** like `validatePassword` and `PasswordValidator`: `lengthValidator("x", 0)` and `lengthValidator("x", NaN)` are now invalid with the configuration error
 - **`hibpDebounceMs` must be a finite number from 0 to 2147483647.** `NaN`, `Infinity` and larger values are reported as errors
-- **The standalone `blocklistValidator` validates its options** like `validatePassword` and `PasswordValidator`: an invalid `matchingSensitivity`, `maxEditDistance` or `customDistanceCalculator`, a blocklist that is not an array, or a non-string entry makes the result invalid with the configuration error. `null` and `undefined` still mean "no blocklist"
+- **The standalone `blocklistValidator` validates its options** like `validatePassword` and `PasswordValidator`: an invalid `matchingSensitivity`, `maxEditDistance`, `customDistanceCalculator` or `errorLimit`, a blocklist that is not an array, or a non-string entry makes the result invalid with the configuration error. `null` and `undefined` still mean "no blocklist". `errorLimit` applies to configuration errors as well
 - `customDistanceCalculator`, when given, must be a function. A value that is not a function is reported, and is never called
 
 ### Deprecated
 
-- **`customDistanceCalculator` will be removed in 6.0.0.** Use `matchingSensitivity` (tolerance as a share of the term length) and `maxEditDistance` (upper bound) instead. The option still works in 5.x. It is marked `@deprecated` in the type declarations, and the first validation in a process that passes a calculator emits a `DeprecationWarning` with code `NIST_PASSWORD_DEP001` (in browsers, a `console.warn`). In Node.js, `--no-deprecation` silences the warning and `--throw-deprecation` turns it into an error, which helps find remaining uses
+- **`customDistanceCalculator` will be removed in 6.0.0.** Use `matchingSensitivity` (tolerance as a share of the term length) and `maxEditDistance` (upper bound) instead. The option still works in 5.x. It is marked `@deprecated` in the type declarations, and the first validation that passes a calculator emits a `DeprecationWarning` with code `NIST_PASSWORD_DEP001` (in browsers, a `console.warn`), once per loaded copy of the package. In Node.js, `--no-deprecation` silences the warning and `--throw-deprecation` turns it into an error, which helps find remaining uses
 
 ### Fixed
 

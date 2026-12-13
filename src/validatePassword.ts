@@ -23,6 +23,7 @@ import {
   validateOptions,
   isValidHibpDebounce,
   isValidBlocklist,
+  effectiveErrorLimit,
 } from "./validators/inputValidator";
 import { getCodePointLength } from "./utils/utf8Length";
 import { ValidationOptions, ValidationResult } from "./types";
@@ -57,18 +58,6 @@ export function exceedsMaxLength(password: string, maxLength?: number): boolean 
   if (password.length <= max) return false;
   if (password.length > 2 * max) return true;
   return getCodePointLength(password) > max;
-}
-
-/**
- * The limit that applies to the number of reported errors: the configured
- * `errorLimit` when it is a usable number, otherwise no limit. An unusable
- * limit (NaN, zero, negative, not a number) is reported by option validation
- * and must never suppress errors.
- */
-function effectiveErrorLimit(errorLimit: unknown): number {
-  return typeof errorLimit === "number" && errorLimit >= 1
-    ? errorLimit
-    : Infinity;
 }
 
 /**

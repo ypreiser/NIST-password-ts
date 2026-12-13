@@ -32,6 +32,29 @@ export function validateBlocklist(blocklist: unknown): string[] {
   return isValidBlocklist(blocklist) ? [] : [BLOCKLIST_ENTRY_ERROR];
 }
 
+/**
+ * Validates `errorLimit`. `undefined` means "no limit". Shared by the pipeline
+ * and the standalone `blocklistValidator`.
+ */
+export function validateErrorLimit(errorLimit: unknown): string[] {
+  if (errorLimit === undefined) return [];
+  if (!isNumber(errorLimit)) return ["Error limit must be a number."];
+  if (errorLimit < 1) return ["Error limit must be greater than or equal to 1."];
+  return [];
+}
+
+/**
+ * The limit that applies to the number of reported errors: the configured
+ * `errorLimit` when it is a usable number, otherwise no limit. An unusable
+ * limit (NaN, zero, negative, not a number) is reported by
+ * {@link validateErrorLimit} and must never suppress errors.
+ */
+export function effectiveErrorLimit(errorLimit: unknown): number {
+  return typeof errorLimit === "number" && errorLimit >= 1
+    ? errorLimit
+    : Infinity;
+}
+
 /** The options that control fuzzy blocklist matching. */
 export type MatchingOptions = {
   matchingSensitivity?: unknown;
@@ -172,16 +195,7 @@ export function validateOptions(options: ValidationOptions): string[] {
   errors.push(...validateBlocklist(options.blocklist));
   errors.push(...validateMatchingOptions(options));
 
-  if (options.errorLimit !== undefined) {
-    if (
-      typeof options.errorLimit !== "number" ||
-      Number.isNaN(options.errorLimit)
-    ) {
-      errors.push("Error limit must be a number.");
-    } else if (options.errorLimit < 1) {
-      errors.push("Error limit must be greater than or equal to 1.");
-    }
-  }
+  errors.push(...validateErrorLimit(options.errorLimit));
 
   if (
     options.hibpTimeoutMs !== undefined &&

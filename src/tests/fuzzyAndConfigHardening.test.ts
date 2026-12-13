@@ -188,6 +188,70 @@ describe("standalone blocklistValidator configuration", () => {
   });
 });
 
+describe("standalone blocklistValidator errorLimit", () => {
+  const pipeline = (options: Record<string, unknown>) =>
+    validatePassword("an unrelated long password", {
+      blocklist: ["example"],
+      hibpCheck: false,
+      ...options,
+    });
+
+  it("should apply errorLimit to configuration errors", async () => {
+    const options = { matchingSensitivity: NaN, maxEditDistance: NaN, errorLimit: 1 };
+    const expected = { isValid: false, errors: ["Matching sensitivity must be a number."] };
+    expect(blocklistValidator("unrelated", ["example"], options)).toEqual(expected);
+    expect(await pipeline(options)).toEqual(expected);
+  });
+
+  it.each<[unknown, string]>([
+    [0, "Error limit must be greater than or equal to 1."],
+    [-1, "Error limit must be greater than or equal to 1."],
+    [NaN, "Error limit must be a number."],
+    ["2", "Error limit must be a number."],
+    [null, "Error limit must be a number."],
+  ])("should report errorLimit %s like validatePassword does", async (errorLimit, message) => {
+    const expected = { isValid: false, errors: [message] };
+    expect(
+      blocklistValidator("unrelated", ["example"], { errorLimit: errorLimit as number })
+    ).toEqual(expected);
+    expect(await pipeline({ errorLimit })).toEqual(expected);
+  });
+
+  it("should not let an invalid errorLimit hide the other configuration errors", () => {
+    expect(
+      blocklistValidator("unrelated", ["example"], {
+        matchingSensitivity: NaN,
+        maxEditDistance: NaN,
+        errorLimit: 0,
+      }).errors
+    ).toEqual([
+      "Matching sensitivity must be a number.",
+      "Max tolerance must be a number.",
+      "Error limit must be greater than or equal to 1.",
+    ]);
+  });
+
+  it("should still limit match errors with a valid errorLimit", () => {
+    const blocklist = ["example", "sample", "ample"];
+    expect(blocklistValidator("zzexamplezz", blocklist).errors).toHaveLength(3);
+    expect(blocklistValidator("zzexamplezz", blocklist, { errorLimit: 2 })).toEqual({
+      isValid: false,
+      errors: [
+        'Password contains a substring too similar to: "example".',
+        'Password contains a substring too similar to: "sample".',
+      ],
+    });
+  });
+
+  it("should never let an unusable errorLimit suppress matches in matchBlocklist", () => {
+    for (const errorLimit of [0, NaN, -1]) {
+      expect(
+        matchBlocklist("zzexamplezz", ["example", "sample"], { errorLimit }).errors
+      ).toHaveLength(2);
+    }
+  });
+});
+
 describe("non-function customDistanceCalculator", () => {
   const options = {
     blocklist: ["example"],

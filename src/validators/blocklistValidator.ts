@@ -4,6 +4,8 @@ import {
   isValidBlocklist,
   validateBlocklist,
   validateMatchingOptions,
+  validateErrorLimit,
+  effectiveErrorLimit,
 } from "./inputValidator";
 import { caseFold } from "../utils/caseFold";
 import { getCodePointLength } from "../utils/utf8Length";
@@ -19,9 +21,11 @@ import {
  * preventing common variations like "p@ssw0rd" when "password" is blocked.
  *
  * The options are validated as `validatePassword` validates them. An invalid
- * blocklist (not an array, or an entry that is not a string) or invalid
+ * blocklist (not an array, or an entry that is not a string), invalid
  * matching options (`NaN`, out of range, a calculator that is not a function)
- * make the result invalid, with the configuration errors as the messages.
+ * or an invalid `errorLimit` (`NaN`, below 1, not a number) make the result
+ * invalid, with the configuration errors as the messages. `errorLimit`
+ * applies to configuration errors too.
  *
  * @param {string} password - The password to validate.
  * @param {string[] | null | undefined} blocklist - The list of blocked terms.
@@ -73,9 +77,15 @@ export function blocklistValidator(
   const configErrors = [
     ...validateBlocklist(blocklist),
     ...validateMatchingOptions(options),
+    ...validateErrorLimit(options.errorLimit),
   ];
   if (configErrors.length > 0) {
-    return { isValid: false, errors: configErrors };
+    // errorLimit limits the messages, never validity. An invalid limit is
+    // itself one of the errors, and then no limit applies.
+    return {
+      isValid: false,
+      errors: configErrors.slice(0, effectiveErrorLimit(options.errorLimit)),
+    };
   }
   return matchBlocklist(password, blocklist, options);
 }
@@ -106,8 +116,9 @@ export function matchBlocklist(
     maxEditDistance = 5,
     customDistanceCalculator,
     trimWhitespace = true,
-    errorLimit = Infinity,
   } = options;
+  // An unusable limit never suppresses errors (the pipeline reports it)
+  const errorLimit = effectiveErrorLimit(options.errorLimit);
 
   const errors: string[] = [];
 
