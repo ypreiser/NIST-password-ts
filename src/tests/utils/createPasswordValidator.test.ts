@@ -15,8 +15,8 @@ describe("createPasswordValidator Tests", () => {
   it("should validate passwords with specified options", async () => {
     // Mock HIBP API response for non-breached password
     global.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      text: async () => "ABCDE:2\nFGHIJ:3",
+      ok: true, status: 200,
+      text: async () => "0000000000000000000000000000000000A:2\n0000000000000000000000000000000000B:3",
     } as Response);
 
     const validator = new PasswordValidator({
@@ -35,8 +35,8 @@ describe("createPasswordValidator Tests", () => {
   it("should create validator with default options", async () => {
     // Mock HIBP API response for non-breached password
     global.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      text: async () => "ABCDE:2\nFGHIJ:3",
+      ok: true, status: 200,
+      text: async () => "0000000000000000000000000000000000A:2\n0000000000000000000000000000000000B:3",
     } as Response);
 
     const validator = new PasswordValidator();
@@ -197,9 +197,9 @@ describe("createPasswordValidator Tests", () => {
     const paddedSha1 = await generateSHA1(padded);
     // Only the whitespace-preserving form is listed as breached
     global.fetch = vi.fn().mockImplementation(async (url: string) => ({
-      ok: true,
+      ok: true, status: 200,
       text: async () =>
-        url.endsWith(paddedSha1.substring(0, 5)) ? `${paddedSha1.substring(5)}:7` : "ABCDE:0",
+        url.endsWith(paddedSha1.substring(0, 5)) ? `${paddedSha1.substring(5)}:7` : "0000000000000000000000000000000000A:0",
     }));
 
     const result = await new PasswordValidator({ minLength: 8 }).validate(padded);
@@ -210,7 +210,7 @@ describe("createPasswordValidator Tests", () => {
   });
 
   it("should apply every check to the trimmed password by default", async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => "0000000000000000000000000000000000A:0" } as Response);
     const validator = new PasswordValidator({ minLength: 15 });
 
     // 15 characters only when the surrounding whitespace is counted
@@ -247,7 +247,7 @@ describe("createPasswordValidator Tests", () => {
   it("should not let separate validator instances supersede each other's debounced checks", async () => {
     vi.useFakeTimers();
     try {
-      global.fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "ABCDE:0" } as Response);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => "0000000000000000000000000000000000A:0" } as Response);
       const options = { minLength: 8, hibpDebounceMs: 50 };
       const first = new PasswordValidator(options).validate("first-user-password");
       const second = new PasswordValidator(options).validate("second-user-password");
@@ -292,7 +292,7 @@ describe("createPasswordValidator Tests", () => {
     // SHA1("password") = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
     // First 5 chars: 5BAA6, remaining: 1E4C9B93F3F0682250B6CF8331B7EE68FD8
     global.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
+      ok: true, status: 200,
       text: async () => "1E4C9B93F3F0682250B6CF8331B7EE68FD8:1337",
     } as Response);
 
@@ -332,7 +332,7 @@ describe("createPasswordValidator Tests", () => {
   it("should use debounced HIBP validator when hibpDebounceMs is set", async () => {
     // SHA1("password") suffix check
     global.fetch = vi.fn().mockResolvedValueOnce({
-      ok: true,
+      ok: true, status: 200,
       text: async () => "1E4C9B93F3F0682250B6CF8331B7EE68FD8:1337",
     } as Response);
 

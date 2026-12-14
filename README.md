@@ -269,6 +269,10 @@ const result = lengthValidator("mypassword", 8, 64);
 console.log(result.errors);
 ```
 
+The limits follow the same rules as `minLength` and `maxLength`: each must be a number of at least 1, and the minimum cannot exceed the maximum. Invalid limits (`0`, `NaN`, `null`, …) make the result invalid with the configuration error.
+
+Lengths are counted in code points, not grapheme clusters: `"👍"` counts as 1 and `"👍🏾"` (emoji plus skin-tone modifier) as 2.
+
 #### **2. Blocklist Validation**
 
 Prevents passwords that resemble blocked terms using fuzzy matching.
@@ -282,6 +286,13 @@ const result = blocklistValidator("myp@ssword", ["password"], {
 console.log(result.errors);
 ```
 
+A term matches when some part of the password, of any length, is within the tolerance of it in Levenshtein distance: substitutions (`exXmple`), insertions (`examXple`) and deletions (`exmple`) each count as one edit. The tolerance is `floor(term length × matchingSensitivity)`, capped at `maxEditDistance`; a tolerance of 0, or one covering the whole term, means exact matching.
+
+- `matchingSensitivity` must be a number from 0 to 1, and `maxEditDistance` a number of at least 0 (`Infinity` means no cap). `NaN` is reported as an error.
+- Every blocklist entry must be a string. Any other entry is reported as `Blocklist entries must be strings.` and the password is not accepted.
+- **`customDistanceCalculator` is deprecated and will be removed in 6.0.0.** Use `matchingSensitivity` and `maxEditDistance` instead. Until then it still works, and the first validation that uses it reports a `DeprecationWarning` (in browsers, a `console.warn`). The warning appears once per loaded copy of the package: an application that loads both the CommonJS and ES module builds may see it twice. When given, it must be a function. If it returns anything other than a non-negative number, the term is matched exactly. An invalid setting never switches matching off.
+- The standalone `blocklistValidator` applies the same rules as `validatePassword`: invalid options (including `errorLimit`) or blocklist entries make the result invalid, with the configuration errors as the messages, limited by `errorLimit`. `null` and `undefined` still mean "no blocklist".
+
 #### **3. HIBP Validation**
 
 Checks passwords against the **Have I Been Pwned** breach database.
@@ -292,7 +303,7 @@ import { hibpValidator } from "nist-password-validator";
 hibpValidator("mypassword123").then((result) => console.log(result.errors));
 ```
 
-The lookup has a deadline (`hibpTimeoutMs`, default 5000 ms) that covers both the request and the response body. If the service fails or does not answer in time, validation returns `Unable to verify password against breach database. Please try again later.` and the password is not accepted.
+The lookup has a deadline (`hibpTimeoutMs`, default 5000 ms) that covers both the request and the response body. If the service fails, does not answer in time, or answers with anything other than HTTP 200 and a complete range response (a partial `206` response, an empty body, an HTML error page, malformed records), validation returns `Unable to verify password against breach database. Please try again later.` and the password is not accepted.
 
 #### **When to run the breach check**
 
@@ -327,7 +338,8 @@ const result = await validatePassword("mypassword", {
 });
 ```
 
-- **Default**: Disabled (HIBP calls are immediate)
+- **Default**: Disabled (HIBP calls are immediate). `0` also disables it
+- **Must be a finite number of milliseconds from 0 to 2147483647** (the longest timer delay). `NaN`, `Infinity`, negative and larger values are reported as an error
 - **It reduces lookups; it does not wait for the user to finish.** A lookup is still sent whenever the user pauses for longer than the delay, including in the middle of typing. Prefer the submit/blur pattern above; use debouncing only if you have a reason to check before submission.
 - Only the latest password is checked. A call replaced by a newer call with a different password resolves as invalid with a "superseded" error, so ignore results for input that is no longer current
 - Intended for a single input field. On a server, leave it unset, or use one `PasswordValidator` instance per user, because calls to `validatePassword` with the same delay share one debouncer

@@ -26,6 +26,42 @@ export function isValidHibpTimeout(value: unknown): value is number {
   );
 }
 
+/** One record of a range response: a 35-character SHA-1 suffix and a count. */
+const HIBP_RECORD = /^[0-9A-F]{35}:[0-9]+$/i;
+
+/**
+ * Reads a HIBP range response and reports whether `suffix` is listed with a
+ * count greater than 0. Padding records (count 0) are accepted and ignored.
+ *
+ * Throws when the body is not a range response: empty, or containing any line
+ * that is not a `SUFFIX:COUNT` record (an HTML error page, a proxy message, a
+ * truncated body). A body that cannot be read must not pass as "not breached".
+ */
+export function isSuffixInRange(body: string, suffix: string): boolean {
+  const wanted = suffix.toUpperCase();
+  let records = 0;
+  let found = false;
+  for (const rawLine of body.split("\n")) {
+    const line = rawLine.trim();
+    if (line === "") continue; // trailing newline
+    if (!HIBP_RECORD.test(line)) {
+      throw new Error("Malformed HaveIBeenPwned range response.");
+    }
+    records++;
+    const separator = line.indexOf(":");
+    if (
+      line.slice(0, separator).toUpperCase() === wanted &&
+      Number(line.slice(separator + 1)) > 0
+    ) {
+      found = true;
+    }
+  }
+  if (records === 0) {
+    throw new Error("Empty HaveIBeenPwned range response.");
+  }
+  return found;
+}
+
 /**
  * Checks if the given password has been exposed in a data breach using the Have I Been Pwned API.
  *
@@ -98,20 +134,16 @@ export async function hibpValidator(
       },
       signal: controller.signal,
     });
-    if (!response.ok) {
+    // Only 200 carries a complete range. Other 2xx statuses (206 Partial
+    // Content, 204 No Content, ...) may hold some valid records but not the
+    // whole range, so the absence of the suffix would prove nothing.
+    if (response.status !== 200) {
       throw new Error(
         `Failed to check password against HaveIBeenPwned API. Status: ${response.status}`
       );
     }
 
-    const text = await response.text();
-    const lines = text.split("\n");
-
-    // Check if the suffix is present with a count > 0
-    return lines.some((line) => {
-      const [hashSuffix, count] = line.split(":");
-      return hashSuffix.trim() === suffix && parseInt(count.trim(), 10) > 0;
-    });
+    return isSuffixInRange(await response.text(), suffix);
   };
 
   try {
@@ -127,7 +159,8 @@ export async function hibpValidator(
       : { isValid: true, errors: [] };
   } catch (_error) {
     // Return a validation error instead of throwing to prevent application crashes.
-    // Covers network failures, error statuses and the deadline alike.
+    // Covers network failures, error statuses, unusable response bodies and
+    // the deadline alike.
     return {
       isValid: false,
       errors: ["Unable to verify password against breach database. Please try again later."],

@@ -114,6 +114,63 @@ export function boundedWindowDistance(
   return previousRow[length];
 }
 
+/**
+ * True when some substring of `text`, of any length, is within `maxDistance`
+ * edits (insertions, deletions, substitutions) of `term`: approximate
+ * substring matching (Sellers' algorithm).
+ *
+ * Unlike comparing `term` with windows of its own length, this finds matches
+ * that need an insertion or a deletion: "examXple" and "exmple" both contain a
+ * match for "example" within 1 edit.
+ *
+ * Uses Ukkonen's cut-off: only rows up to one past the last row within the
+ * threshold are computed for each symbol of `text`. Memory is O(term.length);
+ * time is O(text.length * term.length) in the worst case and close to
+ * O(text.length * maxDistance) for typical input. Stops at the first match.
+ */
+export function containsWithinDistance(
+  text: readonly string[],
+  term: readonly string[],
+  maxDistance: number
+): boolean {
+  if (!(maxDistance >= 0)) return false; // negative or NaN threshold: nothing matches
+  const length = term.length;
+  const limit = Math.floor(Math.min(maxDistance, length));
+  // Deleting the whole term (at most `limit` edits) matches the empty substring
+  if (limit >= length) return true;
+
+  const tooFar = limit + 1;
+  // column[i]: fewest edits turning term[0..i) into a substring of text that
+  // ends at the current symbol. Row 0 is always 0: a match may start anywhere.
+  const column = new Int32Array(length + 1);
+  for (let i = 0; i <= limit; i++) column[i] = i;
+  let lastActive = limit; // largest row whose value is <= limit
+
+  for (let t = 0; t < text.length; t++) {
+    const symbol = text[t];
+    const top = Math.min(length, lastActive + 1);
+    let diagonal = 0; // previous column, row i - 1
+    let above = 0; // this column, row i - 1
+    for (let i = 1; i <= top; i++) {
+      // Rows past lastActive were over the threshold (or never computed)
+      const previous = i <= lastActive ? column[i] : tooFar;
+      const value = Math.min(
+        previous + 1, // extra symbol in text
+        above + 1, // term symbol missing from text
+        diagonal + (symbol === term[i - 1] ? 0 : 1), // match or substitution
+        tooFar
+      );
+      diagonal = previous;
+      column[i] = value;
+      above = value;
+    }
+    lastActive = top;
+    while (column[lastActive] > limit) lastActive--;
+    if (lastActive === length) return true;
+  }
+  return false;
+}
+
 export default function levenshteinDistance(a: string, b: string): number {
   // Normalize and split into arrays of Unicode code points.
   const normalizeAndSplit = (str: string): string[] => [...str.normalize('NFC')];

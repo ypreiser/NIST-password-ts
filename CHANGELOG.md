@@ -4,6 +4,44 @@ All notable changes to this project are documented here.
 
 ---
 
+## [5.1.0] - 2026-12-13
+
+These fixes close cases where a configured check could pass without working. Upgrading is recommended for every 5.0.0 user.
+
+### Upgrading from 5.0.0
+
+No API is removed, but some passwords and options that 5.0.0 accepted are now rejected:
+
+- Fuzzy blocklist matching now counts insertions and deletions, so more passwords match a blocklist term
+- Invalid options that 5.0.0 ignored or accepted (`NaN` matching options, an out-of-range `hibpDebounceMs`, invalid limits passed to the standalone `lengthValidator` or `blocklistValidator`) are now reported as errors, and the password is not accepted
+- A breach check that cannot read a complete response from the service now reports `Unable to verify password against breach database. Please try again later.` instead of passing
+- `customDistanceCalculator` still works but emits a deprecation warning; see Deprecated below
+
+### Security
+
+- **The breach check fails closed on an unusable response.** A successful HTTP status with an empty body, an HTML error page or malformed records used to count as "not breached". The status must now be exactly 200 (a `206 Partial Content` or other 2xx response is not a complete range), and the body must consist of `SUFFIX:COUNT` records. Otherwise validation reports `Unable to verify password against breach database. Please try again later.` Padding records with a count of 0 are accepted
+- **Invalid fuzzy-matching options no longer disable the blocklist.** `matchingSensitivity: NaN` or `maxEditDistance: NaN` passed option validation (the checks used truthiness) and made every tolerance `NaN`, so even an exact blocklisted term was accepted. Both are now reported as errors, and a tolerance that is not a non-negative number (including from a `customDistanceCalculator`) falls back to exact matching
+
+### Changed
+
+- **Fuzzy matching finds insertions and deletions.** The blocklist compared terms only with parts of the password of the same length, so `examXple` and `exmple` were not matched against `example` with a tolerance of 1. Matching now uses approximate substring search (any length), so more passwords are rejected. Memory stays proportional to the term length, and run time stays in the same range (a few milliseconds for a 100,000-character password)
+- **The standalone `lengthValidator` validates its limits** like `validatePassword` and `PasswordValidator`: `lengthValidator("x", 0)` and `lengthValidator("x", NaN)` are now invalid with the configuration error
+- **`hibpDebounceMs` must be a finite number from 0 to 2147483647.** `NaN`, `Infinity` and larger values are reported as errors
+- **The standalone `blocklistValidator` validates its options** like `validatePassword` and `PasswordValidator`: an invalid `matchingSensitivity`, `maxEditDistance`, `customDistanceCalculator` or `errorLimit`, a blocklist that is not an array, or a non-string entry makes the result invalid with the configuration error. `null` and `undefined` still mean "no blocklist". `errorLimit` applies to configuration errors as well
+- `customDistanceCalculator`, when given, must be a function. A value that is not a function is reported, and is never called
+
+### Deprecated
+
+- **`customDistanceCalculator` will be removed in 6.0.0.** Use `matchingSensitivity` (tolerance as a share of the term length) and `maxEditDistance` (upper bound) instead. The option still works in 5.x. It is marked `@deprecated` in the type declarations, and the first validation that passes a calculator emits a `DeprecationWarning` with code `NIST_PASSWORD_DEP001` (in browsers, a `console.warn`), once per loaded copy of the package. In Node.js, `--no-deprecation` silences the warning and `--throw-deprecation` turns it into an error, which helps find remaining uses
+
+### Fixed
+
+- A blocklist containing a non-string entry (`null`, a number, or a hole in a sparse array) made validation throw `TypeError`. It now returns `Blocklist entries must be strings.`
+- The HIBP debouncer cache kept one entry per delay ever used. Idle debouncers are now removed
+- The documentation said `👍🏾` counts as one character; it is two code points. The internal helper `getUtf8Length` is now `getCodePointLength` (the old name remains as a deprecated alias for deep imports)
+
+---
+
 ## [5.0.0] - 2026-12-13
 
 ### Breaking

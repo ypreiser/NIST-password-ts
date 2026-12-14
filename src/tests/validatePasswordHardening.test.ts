@@ -16,17 +16,17 @@ describe("validatePassword hardening", () => {
   const mockBreachedOnly = async (breachedPassword: string) => {
     const sha1 = await generateSHA1(breachedPassword);
     global.fetch = vi.fn().mockImplementation(async (url: string) => ({
-      ok: true,
+      ok: true, status: 200,
       text: async () =>
-        url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : "ABCDE:0",
+        url.endsWith(sha1.substring(0, 5)) ? `${sha1.substring(5)}:99` : "0000000000000000000000000000000000A:0",
     }));
   };
 
   beforeEach(() => {
     clearDebouncerCache();
     global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "ABCDE:0",
+      ok: true, status: 200,
+      text: async () => "0000000000000000000000000000000000A:0",
     } as Response);
   });
 

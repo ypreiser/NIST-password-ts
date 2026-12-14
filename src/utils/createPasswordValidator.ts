@@ -71,7 +71,7 @@ class PasswordValidator {
    * @param {boolean} [options.hibpCheck=true] - Check password against Have I Been Pwned database
    * @param {boolean} [options.trimWhitespace=true] - Trim leading/trailing whitespace
    * @param {number} [options.errorLimit=Infinity] - Maximum number of errors to return
-   * @param {Function} [options.customDistanceCalculator] - Custom function for edit distance calculation
+   * @param {Function} [options.customDistanceCalculator] - Deprecated, removed in 6.0.0. Use `matchingSensitivity` and `maxEditDistance` instead.
    */
   constructor(
     options: ValidationOptions = { blocklist: [], trimWhitespace: true }
