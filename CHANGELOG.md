@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ---
 
-## [5.1.0] - 2026-12-13
+## [5.1.0] - 2026-12-29
 
 These fixes close cases where a configured check could pass without working. Upgrading is recommended for every 5.0.0 user.
 
