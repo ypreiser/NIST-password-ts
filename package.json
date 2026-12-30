@@ -31,7 +31,6 @@
     "test:ci": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "test:package": "node scripts/check-package.mjs",
-    "testui": "vitest --coverage --ui",
     "build": "tsup",
     "lint": "eslint .",
     "prepare": "npm run build"
@@ -71,9 +70,7 @@
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.18.0",
     "@vitest/coverage-istanbul": "5.1.2",
-    "@vitest/ui": "5.1.2",
     "eslint": "^10.16.0",
-    "globals": "^17.15.0",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "vitest": "5.1.2"

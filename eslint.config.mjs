@@ -1,5 +1,4 @@
 // eslint.config.mjs
-import globals from "globals";
 import tseslint from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 
@@ -14,7 +13,6 @@ export default [
     files: ["src/**/*.ts"],
     languageOptions: {
       parser: tsParser,
-      globals: globals.browser,
     },
     plugins: {
       "@typescript-eslint": tseslint,
