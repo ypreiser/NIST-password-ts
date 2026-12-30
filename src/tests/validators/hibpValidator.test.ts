@@ -1,5 +1,5 @@
 // nist-password-validator\src\tests\validators\hibpValidator.test.ts
-import { hibpValidator, generateSHA1 } from '../../validators/hibpValidator';
+import { hibpValidator, hibpValidatorForInput, generateSHA1 } from '../../validators/hibpValidator';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import type { ValidationResult } from "../../types";
 
@@ -299,6 +299,38 @@ describe('HIBP Password Validator', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       process.off('unhandledRejection', unhandled);
       expect(unhandled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hibpValidatorForInput defaults', () => {
+    it('should make a single lookup with the default deadline when only the password is given', async () => {
+      const sha1 = await generateSHA1('password');
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        text: async () => `${sha1.substring(5)}:42`,
+      } as Response);
+
+      const result = await hibpValidatorForInput('password');
+
+      expect(result).toEqual<ValidationResult>({
+        isValid: false,
+        errors: ['Password has been compromised in a data breach.'],
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fail closed on an empty 200 response when only the password is given', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        text: async () => '',
+      } as Response);
+
+      const result = await hibpValidatorForInput('SecurePass123!');
+
+      expect(result).toEqual<ValidationResult>({
+        isValid: false,
+        errors: ['Unable to verify password against breach database. Please try again later.'],
+      });
     });
   });
 });

@@ -363,4 +363,28 @@ describe("blocklistValidator", () => {
       expect(elapsed).toBeLessThan(10_000);
     });
   });
+
+  describe("Duplicate terms", () => {
+    it("should report a term once when the blocklist repeats it", () => {
+      const result = blocklistValidator("my-password-1", ["password", "password"], {
+        matchingSensitivity: 0,
+      });
+
+      expect(result.isValid).toBe(false);
+      expect(result.errors).toHaveLength(1);
+    });
+
+    it("should treat case and whitespace variants of a term as one term", () => {
+      const result = blocklistValidator(
+        "my-password-1",
+        ["Password", "PASSWORD", "  password  "],
+        { matchingSensitivity: 0 }
+      );
+
+      expect(result.isValid).toBe(false);
+      // The first spelling is the one reported
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain("password");
+    });
+  });
 });
