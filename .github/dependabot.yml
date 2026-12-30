@@ -24,6 +24,12 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major
+      # TypeScript 7 cannot be installed yet: typescript-eslint 8 requires
+      # typescript <6.1.0, so "npm ci" fails on the peer conflict. Remove this
+      # entry once typescript-eslint supports TypeScript 7
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
 
   # Actions are pinned to commit SHAs, so they only move through these updates
   - package-ecosystem: github-actions
