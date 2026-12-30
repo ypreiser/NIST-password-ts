@@ -367,6 +367,19 @@ const result2 = await validatePassword("  mypassword  ", {
 
 ---
 
+## **Network Access and Privacy**
+
+The only network requests this package makes are to the [Pwned Passwords API from Have I Been Pwned](https://haveibeenpwned.com/API/v3#PwnedPasswords) for breach checks. These checks are enabled by default.
+
+- The package hashes the password locally and sends only the first five hexadecimal characters of the SHA-1 hash to `api.pwnedpasswords.com`. The plaintext password and full hash stay in your application.
+- If trimming changes the password, the package checks both the original and trimmed versions in separate requests.
+- Each request asks for response padding to make it harder to infer the hash prefix from the response size.
+- The package includes no telemetry, analytics or tracking.
+
+For **fully offline validation**, set `hibpCheck: false` in `validatePassword` or `PasswordValidator`. Calling `hibpValidator` directly always performs a network lookup.
+
+---
+
 ## **Security Considerations**
 
 - Normalize passwords to UTF-8 before hashing.
