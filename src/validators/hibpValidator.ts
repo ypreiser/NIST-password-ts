@@ -1,6 +1,7 @@
 // src\validators\hibpValidator.ts
 
-import { ValidationResult } from "../types";
+import { ValidationIssue, ValidationResult } from "../types";
+import { resultFromIssues } from "../utils/issues";
 const API_URL = "https://api.pwnedpasswords.com/range/";
 
 /** Deadline for one HIBP lookup (request and response body) when `hibpTimeoutMs` is not configured. */
@@ -151,20 +152,27 @@ export async function hibpValidator(
     pending.catch(() => {}); // a late failure after the deadline is not unhandled
     const found = await Promise.race([pending, deadline]);
 
-    return found
-      ? {
-          isValid: false,
-          errors: ["Password has been compromised in a data breach."],
-        }
-      : { isValid: true, errors: [] };
+    return resultFromIssues(
+      found
+        ? [
+            {
+              code: "BREACHED",
+              message: "Password has been compromised in a data breach.",
+            },
+          ]
+        : []
+    );
   } catch (_error) {
     // Return a validation error instead of throwing to prevent application crashes.
     // Covers network failures, error statuses, unusable response bodies and
     // the deadline alike.
-    return {
-      isValid: false,
-      errors: ["Unable to verify password against breach database. Please try again later."],
-    };
+    return resultFromIssues([
+      {
+        code: "BREACH_CHECK_UNAVAILABLE",
+        message:
+          "Unable to verify password against breach database. Please try again later.",
+      },
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -194,8 +202,14 @@ export async function hibpValidatorForInput(
     hibpValidator(password, timeoutMs),
     hibpValidator(originalPassword, timeoutMs),
   ]);
-  const errors = [...new Set(results.flatMap((result) => result.errors))];
-  return { isValid: errors.length === 0, errors };
+  // Both lookups can fail for the same reason: report each reason once
+  const issues: ValidationIssue[] = [];
+  for (const issue of results.flatMap((result) => result.issues)) {
+    if (!issues.some((reported) => reported.code === issue.code)) {
+      issues.push(issue);
+    }
+  }
+  return resultFromIssues(issues);
 }
 
 /**

@@ -1,7 +1,8 @@
 // src\validators\lengthValidator.ts
 import { getCodePointLength } from '../utils/utf8Length';
-import { validateLengthLimits } from './inputValidator';
-import { ValidationResult } from '../types';
+import { lengthLimitIssues } from './inputValidator';
+import { resultFromIssues, toMessages } from '../utils/issues';
+import { ValidationIssue, ValidationResult } from '../types';
 
 /** Minimum password length used when `minLength` is not configured. */
 export const DEFAULT_MIN_LENGTH = 15;
@@ -22,16 +23,39 @@ export function effectiveMaxLength(maxLength?: number): number {
  * Compares a password's length with limits that are already known to be valid.
  * Used by the validation pipeline, which reports invalid limits itself.
  */
+export function lengthIssues(
+  password: string,
+  min: number = DEFAULT_MIN_LENGTH,
+  max: number = DEFAULT_MAX_LENGTH
+): ValidationIssue[] {
+  const length = getCodePointLength(password);
+  const issues: ValidationIssue[] = [];
+  if (length < min) issues.push(tooShortIssue(min));
+  if (length > max) issues.push(tooLongIssue(max));
+  return issues;
+}
+
+/** The issue for a password shorter than `minLength`. */
+export const tooShortIssue = (minLength: number): ValidationIssue => ({
+  code: "TOO_SHORT",
+  message: `Password must be at least ${minLength} characters.`,
+  minLength,
+});
+
+/** The issue for a password longer than `maxLength`. */
+export const tooLongIssue = (maxLength: number): ValidationIssue => ({
+  code: "TOO_LONG",
+  message: `Password must not exceed ${maxLength} characters.`,
+  maxLength,
+});
+
+/** The messages of {@link lengthIssues}. */
 export function checkLength(
   password: string,
   min: number = DEFAULT_MIN_LENGTH,
   max: number = DEFAULT_MAX_LENGTH
 ): string[] {
-  const length = getCodePointLength(password);
-  const errors: string[] = [];
-  if (length < min) errors.push(`Password must be at least ${min} characters.`);
-  if (length > max) errors.push(`Password must not exceed ${max} characters.`);
-  return errors;
+  return toMessages(lengthIssues(password, min, max));
 }
 
 /**
@@ -46,7 +70,11 @@ export function checkLength(
  * @param {string} password - The password to validate.
  * @param {number} [min=15] - The minimum length the password must meet.
  * @param {number} [max=100000] - The maximum length the password must not exceed.
- * @returns {ValidationResult} - An object containing a boolean indicating validity and an array of error messages.
+ * @returns {ValidationResult} - An object containing a boolean indicating validity, an array of error messages and the same errors as machine-readable issues.
+ *
+ * The examples below leave `issues` out for brevity. A password that is too
+ * short also carries
+ * `issues: [{ code: "TOO_SHORT", message: "...", minLength: 8 }]`.
  *
  * @example
  * Valid password
@@ -89,10 +117,9 @@ export function lengthValidator(
   min: number = DEFAULT_MIN_LENGTH,
   max: number = DEFAULT_MAX_LENGTH // default 100K
 ): ValidationResult {
-  const configErrors = validateLengthLimits(min, max);
-  if (configErrors.length > 0) {
-    return { isValid: false, errors: configErrors };
+  const configIssues = lengthLimitIssues(min, max);
+  if (configIssues.length > 0) {
+    return resultFromIssues(configIssues);
   }
-  const errors = checkLength(password, min, max);
-  return { isValid: errors.length === 0, errors };
+  return resultFromIssues(lengthIssues(password, min, max));
 }

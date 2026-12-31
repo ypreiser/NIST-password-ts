@@ -111,6 +111,8 @@ This is separate from the `blocklist` option described next, which matches *subs
 - **Error Limiting**:
   - Control the number of errors returned for a password.
   - Balance detailed feedback and performance.
+- **Machine-Readable Error Codes**:
+  - Every error also comes as an issue with a stable `code`, for translation and custom messages.
 - **HIBP Integration**:
   - Check passwords against the **Have I Been Pwned (HIBP)** breach database.
 - **Optional Blocklist with Fuzzy Matching** (stricter than NIST):
@@ -253,6 +255,66 @@ console.log(result.errors); // Returns a maximum of 2 errors
 - **Customizable**: Adjust based on user needs or environment constraints.
 - **Only limits the messages**: `isValid` is `false` whenever any check fails, whatever the limit.
 - **Must be a number of at least 1**: any other value (including `NaN`) is reported as an error and the password is not accepted.
+
+---
+
+### **Error Codes (`issues`)**
+
+Every result has an `issues` array next to `errors`. It reports the same errors in the same order (`errors[i]` is `issues[i].message`), with a `code` that does not change when the wording of a message does. Use it to translate messages or show your own, instead of matching the English text.
+
+```typescript
+const result = await validatePassword("short", { minLength: 12 });
+// result.errors: ["Password must be at least 12 characters."]
+// result.issues: [{
+//   code: "TOO_SHORT",
+//   message: "Password must be at least 12 characters.",
+//   minLength: 12,
+// }]
+```
+
+| Code | Meaning | Extra field |
+| --- | --- | --- |
+| `NOT_A_STRING` | The password is not a string | |
+| `EMPTY` | The password is empty (after trimming, unless `trimWhitespace` is `false`) | |
+| `TOO_SHORT` | Fewer characters than the minimum | `minLength` |
+| `TOO_LONG` | More characters than the maximum | `maxLength` |
+| `BLOCKLISTED` | Contains, or nearly contains, a blocklist term | `term` |
+| `BREACHED` | Found in a known data breach | |
+| `BREACH_CHECK_UNAVAILABLE` | The breach check could not be completed; the password was not checked | |
+| `BREACH_CHECK_SUPERSEDED` | A debounced breach check was replaced by a newer validation; the password was not checked | |
+| `INVALID_OPTION` | An option has an invalid value (a configuration error, not a property of the password) | `option` |
+
+Translating with the codes:
+
+```typescript
+import { validatePassword, type ValidationIssue } from "nist-password-validator";
+
+function translate(issue: ValidationIssue): string {
+  switch (issue.code) {
+    case "TOO_SHORT":
+      return t("password.tooShort", { min: issue.minLength });
+    case "TOO_LONG":
+      return t("password.tooLong", { max: issue.maxLength });
+    case "BLOCKLISTED":
+      return t("password.blocklisted", { term: issue.term });
+    case "BREACHED":
+      return t("password.breached");
+    case "BREACH_CHECK_UNAVAILABLE":
+    case "BREACH_CHECK_SUPERSEDED":
+      return t("password.tryAgain");
+    default:
+      return issue.message; // NOT_A_STRING, EMPTY, INVALID_OPTION
+  }
+}
+
+const result = await validatePassword(password);
+const messages = result.issues.map(translate);
+```
+
+- TypeScript narrows an issue by its `code`, so `issue.minLength` is only available on a `TOO_SHORT` issue.
+- `errorLimit` limits `issues` and `errors` alike.
+- The standalone `lengthValidator`, `blocklistValidator` and `hibpValidator` return `issues` too.
+- The types `ValidationIssue`, `ValidationIssueCode` and `ValidationOptionName` are exported.
 
 ---
 

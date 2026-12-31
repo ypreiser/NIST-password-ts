@@ -2,11 +2,13 @@
 import { containsWithinDistance } from "../utils/levenshteinDistance";
 import {
   isValidBlocklist,
-  validateBlocklist,
-  validateMatchingOptions,
-  validateErrorLimit,
+  blocklistIssues,
+  matchingOptionIssues,
+  errorLimitIssues,
   effectiveErrorLimit,
 } from "./inputValidator";
+import { resultFromIssues } from "../utils/issues";
+import { ValidationIssue, ValidationResult } from "../types";
 import { caseFold } from "../utils/caseFold";
 import { getCodePointLength } from "../utils/utf8Length";
 import {
@@ -70,21 +72,23 @@ export function blocklistValidator(
   password: string,
   blocklist: string[] | null | undefined,
   options: BlocklistOptions = {}
-): { isValid: boolean; errors: string[] } {
+): ValidationResult {
   // The same configuration rules as validatePassword and PasswordValidator.
   // JavaScript callers and configuration loaded at runtime can pass anything:
   // invalid configuration is reported, never thrown and never ignored.
-  const configErrors = [
-    ...validateBlocklist(blocklist),
-    ...validateMatchingOptions(options),
-    ...validateErrorLimit(options.errorLimit),
+  const configIssues = [
+    ...blocklistIssues(blocklist),
+    ...matchingOptionIssues(options),
+    ...errorLimitIssues(options.errorLimit),
   ];
-  if (configErrors.length > 0) {
+  if (configIssues.length > 0) {
     // errorLimit limits the messages, never validity. An invalid limit is
     // itself one of the errors, and then no limit applies.
     return {
+      ...resultFromIssues(
+        configIssues.slice(0, effectiveErrorLimit(options.errorLimit))
+      ),
       isValid: false,
-      errors: configErrors.slice(0, effectiveErrorLimit(options.errorLimit)),
     };
   }
   return matchBlocklist(password, blocklist, options);
@@ -110,7 +114,7 @@ export function matchBlocklist(
   password: string,
   blocklist: string[] | null | undefined,
   options: BlocklistOptions = {}
-): { isValid: boolean; errors: string[] } {
+): ValidationResult {
   const {
     matchingSensitivity = 0.25,
     maxEditDistance = 5,
@@ -120,15 +124,15 @@ export function matchBlocklist(
   // An unusable limit never suppresses errors (the pipeline reports it)
   const errorLimit = effectiveErrorLimit(options.errorLimit);
 
-  const errors: string[] = [];
+  const issues: ValidationIssue[] = [];
 
   if (!Array.isArray(blocklist) || blocklist.length === 0) {
-    return { isValid: true, errors };
+    return resultFromIssues(issues);
   }
 
   // Never throw on `.trim()`: an invalid blocklist is reported by the caller.
   if (!isValidBlocklist(blocklist)) {
-    return { isValid: false, errors: validateBlocklist(blocklist) };
+    return resultFromIssues(blocklistIssues(blocklist));
   }
 
   // Preprocess blocklist: folded term (used for matching) -> term as reported
@@ -198,12 +202,16 @@ export function matchBlocklist(
   // Validate against blocklist with early exit on error limit
   for (const [foldedTerm, term] of processedBlocklist) {
     if (isTermBlocked(foldedTerm)) {
-      errors.push(`Password contains a substring too similar to: "${term}".`);
-      if (errors.length >= errorLimit) {
+      issues.push({
+        code: "BLOCKLISTED",
+        message: `Password contains a substring too similar to: "${term}".`,
+        term,
+      });
+      if (issues.length >= errorLimit) {
         break; // Stop further checks when error limit is reached
       }
     }
   }
 
-  return { isValid: errors.length === 0, errors };
+  return resultFromIssues(issues);
 }

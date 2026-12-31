@@ -1,14 +1,14 @@
 // nist-password-validator\src\tests\validators\lengthValidator.test.ts
 import { describe, expect, it } from "vitest";
 import { lengthValidator } from "../../validators/lengthValidator";
-import type { ValidationResult } from "../../types";
+import type { ExpectedResult } from "../resultEquality";
 
 describe("Length Validator", () => {
   // Test utilities
   const createValidationResult = (
     isValid: boolean,
     errors: string[] = []
-  ): ValidationResult => ({
+  ): ExpectedResult => ({
     isValid,
     errors,
   });

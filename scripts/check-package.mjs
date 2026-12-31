@@ -65,6 +65,9 @@ try {
   hibpValidator,
   type ValidationOptions,
   type ValidationResult,
+  type ValidationIssue,
+  type ValidationIssueCode,
+  type ValidationOptionName,
 } from "nist-password-validator";
 
 const options: ValidationOptions = { minLength: 15, hibpCheck: false, errorLimit: 2 };
@@ -74,6 +77,29 @@ const length: ValidationResult = lengthValidator("example password", 8, 64);
 const blocklist: { isValid: boolean; errors: string[] } = blocklistValidator("example", ["example"]);
 const breach: Promise<ValidationResult> = hibpValidator("example password");
 
+// Issues narrow by code: each code exposes only its own values
+const describeIssue = (issue: ValidationIssue): string | number => {
+  switch (issue.code) {
+    case "TOO_SHORT":
+      return issue.minLength;
+    case "TOO_LONG":
+      return issue.maxLength;
+    case "BLOCKLISTED":
+      return issue.term;
+    case "INVALID_OPTION": {
+      const option: ValidationOptionName = issue.option;
+      return option;
+    }
+    default: {
+      const code: ValidationIssueCode = issue.code;
+      return code;
+    }
+  }
+};
+const issues: ValidationIssue[] = length.issues;
+// @ts-expect-error only a TOO_SHORT issue carries minLength
+const notNarrowed: number = issues[0].minLength;
+
 // The declarations must be real types, not an implicit "any"
 // @ts-expect-error minLength is a number
 const wrong: ValidationOptions = { minLength: "15" };
@@ -82,7 +108,10 @@ const wrong: ValidationOptions = { minLength: "15" };
 const viaDefault: Promise<ValidationResult> = validator.validatePassword("example password", options);
 const sameFunction: typeof validatePassword = validator.validatePassword;
 
-export { viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sameFunction };
+export {
+  viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sameFunction,
+  describeIssue, notNarrowed,
+};
 `;
   const tsc = join(root, "node_modules/typescript/bin/tsc");
   const compile = (file, compilerOptions) => {
@@ -111,11 +140,13 @@ export { viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sa
   compile("consumer.ts", { module: "ESNext", moduleResolution: "Bundler" });
 
   // 4. The installed package must load and work at runtime, both ways
-  const expected = "[false,true]";
+  const expected = '[[false,["TOO_SHORT"]],[true,[]]]';
   const body = `Promise.all([
     lib.validatePassword("short", { hibpCheck: false }),
     new lib.PasswordValidator({ hibpCheck: false }).validate("a long enough passphrase"),
-  ]).then((results) => console.log(JSON.stringify(results.map((r) => r.isValid))));`;
+  ]).then((results) =>
+    console.log(JSON.stringify(results.map((r) => [r.isValid, r.issues.map((i) => i.code)])))
+  );`;
   const viaRequire = run(
     process.execPath,
     ["-e", `const lib = require("nist-password-validator"); ${body}`],
