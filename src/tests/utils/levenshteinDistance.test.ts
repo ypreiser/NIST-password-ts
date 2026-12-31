@@ -124,4 +124,9 @@ describe('boundedWindowDistance', () => {
     expect(boundedWindowDistance([...'abc'], 0, [...'xyz'], 1000)).toBe(3);
     expect(boundedWindowDistance([...'abc'], 0, [...'xyz'], Infinity)).toBe(3);
   });
+
+  it('should report distance 0 for an empty term', () => {
+    expect(boundedWindowDistance([...'anything'], 0, [], 2)).toBe(0);
+    expect(boundedWindowDistance([], 0, [], 0)).toBe(0);
+  });
 });

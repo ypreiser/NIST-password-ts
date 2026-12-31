@@ -2,7 +2,11 @@
 // Regression tests for whitespace trimming, max-length short-circuiting and
 // debounced breach checks. The HIBP API is always mocked here.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { validatePassword } from "../validatePassword";
+import {
+  validatePassword,
+  runValidation,
+  exceedsMaxLength,
+} from "../validatePassword";
 import {
   clearDebouncerCache,
   HIBP_SUPERSEDED_ERROR,
@@ -319,6 +323,26 @@ describe("validatePassword hardening", () => {
         isValid: false,
         errors: ["Password has been compromised in a data breach."],
       });
+    });
+  });
+
+  describe("pipeline internals", () => {
+    it("should apply the defaults when runValidation gets no options", async () => {
+      // Default minimum length (15) rejects this; the default breach check runs
+      const short = await runValidation("short");
+      expect(short.isValid).toBe(false);
+      expect(short.errors).toEqual(["Password must be at least 15 characters."]);
+
+      const valid = await runValidation("Xq9!unbreached-long-phrase");
+      expect(valid).toEqual({ isValid: true, errors: [] });
+      expect(global.fetch).toHaveBeenCalled();
+    });
+
+    it("should not treat non-string input as exceeding the maximum length", () => {
+      // Non-strings are reported by input validation, not by the size guard
+      expect(exceedsMaxLength(12345 as unknown as string, 2)).toBe(false);
+      expect(exceedsMaxLength({ length: 1000 } as unknown as string, 2)).toBe(false);
+      expect(exceedsMaxLength(undefined as unknown as string)).toBe(false);
     });
   });
 });
