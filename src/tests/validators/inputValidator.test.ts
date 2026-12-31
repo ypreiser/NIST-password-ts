@@ -1,6 +1,15 @@
 // nist-password-validator\src\tests\validators\inputValidator.test.ts
 import { describe, expect, it } from "vitest";
-import { validateInput } from "../../validators/inputValidator";
+import {
+  validateInput,
+  validateOptions,
+  validateBlocklist,
+  validateErrorLimit,
+  validateMatchingOptions,
+  validateLengthLimits,
+  inputIssues,
+} from "../../validators/inputValidator";
+import { checkLength } from "../../validators/lengthValidator";
 import type { ValidationOptions } from "../../types";
 
 describe("Input Validator", () => {
@@ -234,6 +243,71 @@ describe("Input Validator", () => {
       const result = validateInput("validPassword", options);
       expect(result).toContain("Max tolerance must be a number.");
       expect(result).toContain("Matching sensitivity must be between 0 and 1.");
+    });
+  });
+
+  // These return messages only. They are kept for code that imports the
+  // built files directly; the pipeline uses the issue-returning functions.
+  describe("Message-only helpers", () => {
+    it("should return the messages of the matching issues", () => {
+      const options = createOptions({ minLength: 0, errorLimit: 0 });
+
+      expect(validateInput("ValidPassword123", options)).toEqual(
+        inputIssues("ValidPassword123", options).map((issue) => issue.message)
+      );
+      expect(validateOptions(options)).toEqual([
+        "Minimum length must be a positive number.",
+        "Error limit must be greater than or equal to 1.",
+      ]);
+    });
+
+    it("should validate a blocklist", () => {
+      expect(validateBlocklist(undefined)).toEqual([]);
+      expect(validateBlocklist(["password"])).toEqual([]);
+      expect(validateBlocklist("password")).toEqual(["Blocklist must be an array."]);
+      expect(validateBlocklist(["password", 5])).toEqual([
+        "Blocklist entries must be strings.",
+      ]);
+    });
+
+    it("should validate an error limit", () => {
+      expect(validateErrorLimit(undefined)).toEqual([]);
+      expect(validateErrorLimit(3)).toEqual([]);
+      expect(validateErrorLimit(NaN)).toEqual(["Error limit must be a number."]);
+      expect(validateErrorLimit(0)).toEqual([
+        "Error limit must be greater than or equal to 1.",
+      ]);
+    });
+
+    it("should validate matching options", () => {
+      expect(validateMatchingOptions({})).toEqual([]);
+      expect(
+        validateMatchingOptions({ matchingSensitivity: 2, maxEditDistance: -1 })
+      ).toEqual([
+        "Matching sensitivity must be between 0 and 1.",
+        "Max tolerance must be greater than or equal to 0.",
+      ]);
+    });
+
+    it("should validate length limits", () => {
+      expect(validateLengthLimits(8, 64)).toEqual([]);
+      expect(validateLengthLimits(0, NaN)).toEqual([
+        "Minimum length must be a positive number.",
+        "Maximum length must be a positive number.",
+      ]);
+      expect(validateLengthLimits(20, 10)).toEqual([
+        "Minimum length cannot be greater than maximum length.",
+      ]);
+    });
+
+    it("should compare a length with valid limits", () => {
+      expect(checkLength("long enough password")).toEqual([]);
+      expect(checkLength("short", 8, 64)).toEqual([
+        "Password must be at least 8 characters.",
+      ]);
+      expect(checkLength("far too long", 1, 5)).toEqual([
+        "Password must not exceed 5 characters.",
+      ]);
     });
   });
 });

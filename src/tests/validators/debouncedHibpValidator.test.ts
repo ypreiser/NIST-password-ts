@@ -7,7 +7,7 @@ import {
 } from '../../validators/debouncedHibpValidator';
 import { generateSHA1 } from '../../validators/hibpValidator';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
-import type { ValidationResult } from "../../types";
+import type { ExpectedResult } from "../resultEquality";
 
 describe('Debounced HIBP Validator', () => {
   const mockFetch = (response: Partial<Response>) => {
@@ -45,10 +45,10 @@ describe('Debounced HIBP Validator', () => {
       const results = await Promise.all([promise1, promise2, promise3]);
 
       // Superseded passwords were never checked, so they must not be reported as valid
-      const superseded: ValidationResult = { isValid: false, errors: [HIBP_SUPERSEDED_ERROR] };
+      const superseded: ExpectedResult = { isValid: false, errors: [HIBP_SUPERSEDED_ERROR] };
       expect(results[0]).toEqual(superseded);
       expect(results[1]).toEqual(superseded);
-      expect(results[2]).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(results[2]).toEqual<ExpectedResult>({ isValid: true, errors: [] });
 
       // API should only be called once
       expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -145,7 +145,7 @@ describe('Debounced HIBP Validator', () => {
       await vi.advanceTimersByTimeAsync(60);
 
       const result = await promise;
-      expect(result).toEqual<ValidationResult>({
+      expect(result).toEqual<ExpectedResult>({
         isValid: false,
         errors: ['Password has been compromised in a data breach.'],
       });
@@ -162,7 +162,7 @@ describe('Debounced HIBP Validator', () => {
       await vi.advanceTimersByTimeAsync(60);
 
       const result = await promise;
-      expect(result).toEqual<ValidationResult>({
+      expect(result).toEqual<ExpectedResult>({
         isValid: false,
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
@@ -179,7 +179,7 @@ describe('Debounced HIBP Validator', () => {
       await vi.advanceTimersByTimeAsync(60);
 
       // hibpValidator catches errors and returns a result, so both should resolve
-      const unavailable: ValidationResult = {
+      const unavailable: ExpectedResult = {
         isValid: false,
         errors: ['Unable to verify password against breach database. Please try again later.'],
       };
@@ -205,8 +205,8 @@ describe('Debounced HIBP Validator', () => {
       const safe = debouncedHibpValidator('Xq9!unbreached-long-phrase', 50);
       await vi.advanceTimersByTimeAsync(60);
 
-      expect(await breached).toEqual<ValidationResult>({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] });
-      expect(await safe).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(await breached).toEqual<ExpectedResult>({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] });
+      expect(await safe).toEqual<ExpectedResult>({ isValid: true, errors: [] });
     });
 
     it('should not report a safe password as breached when a breached password follows it', async () => {
@@ -216,8 +216,8 @@ describe('Debounced HIBP Validator', () => {
       const breached = debouncedHibpValidator('password', 50);
       await vi.advanceTimersByTimeAsync(60);
 
-      expect(await safe).toEqual<ValidationResult>({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] });
-      expect(await breached).toEqual<ValidationResult>({
+      expect(await safe).toEqual<ExpectedResult>({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] });
+      expect(await breached).toEqual<ExpectedResult>({
         isValid: false,
         errors: ['Password has been compromised in a data breach.'],
       });
@@ -230,7 +230,7 @@ describe('Debounced HIBP Validator', () => {
       const second = debouncedHibpValidator('password', 50);
       await vi.advanceTimersByTimeAsync(60);
 
-      const breached: ValidationResult = {
+      const breached: ExpectedResult = {
         isValid: false,
         errors: ['Password has been compromised in a data breach.'],
       };
@@ -245,11 +245,11 @@ describe('Debounced HIBP Validator', () => {
       const safe = debouncedHibpValidator('Xq9!unbreached-long-phrase', 50, createDebouncerCache());
       await vi.advanceTimersByTimeAsync(60);
 
-      expect(await breached).toEqual<ValidationResult>({
+      expect(await breached).toEqual<ExpectedResult>({
         isValid: false,
         errors: ['Password has been compromised in a data breach.'],
       });
-      expect(await safe).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(await safe).toEqual<ExpectedResult>({ isValid: true, errors: [] });
       expect(global.fetch).toHaveBeenCalledTimes(2);
     });
   });
@@ -267,7 +267,7 @@ describe('Debounced HIBP Validator', () => {
       await vi.advanceTimersByTimeAsync(1);
 
       const result = await promise;
-      expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(result).toEqual<ExpectedResult>({ isValid: true, errors: [] });
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
   });

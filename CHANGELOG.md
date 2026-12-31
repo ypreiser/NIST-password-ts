@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 
 ---
 
+## [5.2.0] - 2026-12-31
+
+### Added
+
+- **Machine-readable error codes.** Every result now has an `issues` array next to `errors`. It reports the same errors in the same order (`errors[i]` is `issues[i].message`), each with a `code` that stays the same when the wording of a message changes: `NOT_A_STRING`, `EMPTY`, `TOO_SHORT`, `TOO_LONG`, `BLOCKLISTED`, `BREACHED`, `BREACH_CHECK_UNAVAILABLE`, `BREACH_CHECK_SUPERSEDED` and `INVALID_OPTION`. Issues that depend on a value carry it (`minLength`, `maxLength`, `term`, `option`), so applications can translate or replace messages without parsing the English text. See "Error Codes" in the README
+- `validatePassword`, `PasswordValidator`, `lengthValidator`, `blocklistValidator` and `hibpValidator` all return `issues`. `errorLimit` limits `issues` and `errors` alike
+- Exported types `ValidationIssue`, `ValidationIssueCode` and `ValidationOptionName`
+
+### Changed
+
+- `errors` and every message are unchanged, so code that reads a result needs no change
+- **TypeScript only:** `ValidationResult` now requires `issues`. Code that builds a `ValidationResult` itself (a test mock, or a wrapper that returns its own result under that type) must add `issues`, for example `issues: []`
+- `blocklistValidator` is now declared to return `ValidationResult` (it returned the same shape under an inline type)
+
+---
+
 ## [5.1.0] - 2026-12-29
 
 These fixes close cases where a configured check could pass without working. Upgrading is recommended for every 5.0.0 user.

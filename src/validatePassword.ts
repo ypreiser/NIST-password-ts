@@ -1,7 +1,8 @@
 // nist-password-validator\src\validatePassword .ts
 import {
   lengthValidator,
-  checkLength,
+  lengthIssues,
+  tooLongIssue,
   effectiveMaxLength,
 } from "./validators/lengthValidator";
 import {
@@ -19,14 +20,19 @@ import {
   HibpDebouncerCache,
 } from "./validators/debouncedHibpValidator";
 import {
-  validateInput,
-  validateOptions,
+  inputIssues,
+  optionIssues,
   isValidHibpDebounce,
   isValidBlocklist,
   effectiveErrorLimit,
 } from "./validators/inputValidator";
 import { getCodePointLength } from "./utils/utf8Length";
-import { ValidationOptions, ValidationResult } from "./types";
+import { toMessages } from "./utils/issues";
+import {
+  ValidationIssue,
+  ValidationOptions,
+  ValidationResult,
+} from "./types";
 
 /**
  * Returns the password that the validators should actually inspect: with
@@ -73,25 +79,30 @@ export async function runValidation(
   options: ValidationOptions = {},
   hibpDebouncers?: HibpDebouncerCache
 ): Promise<ValidationResult> {
-  const errors: string[] = [];
+  // `errors` and `issues` report the same failures: one issue per message
+  const issues: ValidationIssue[] = [];
   const errorLimit = effectiveErrorLimit(options.errorLimit);
   // Validity is tracked separately from the reported errors: `errorLimit`
   // only limits how many messages are returned, never whether a check failed.
   let failed = false;
 
-  const addErrors = (newErrors: string[]) => {
-    if (newErrors.length > 0) failed = true;
-    const remainingLimit = Math.max(0, errorLimit - errors.length);
-    errors.push(...newErrors.slice(0, remainingLimit));
+  const addIssues = (newIssues: ValidationIssue[]) => {
+    if (newIssues.length > 0) failed = true;
+    const remainingLimit = Math.max(0, errorLimit - issues.length);
+    issues.push(...newIssues.slice(0, remainingLimit));
   };
-  const result = (): ValidationResult => ({ isValid: !failed, errors });
+  const result = (): ValidationResult => ({
+    isValid: !failed,
+    errors: toMessages(issues),
+    issues,
+  });
 
   // Non-string input cannot be validated any further. Report it (with any
   // invalid options) and stop, whatever the error limit: every later step
   // assumes a string.
   if (typeof password !== "string") {
-    addErrors(validateInput(password, options));
-    addErrors(validateOptions(options));
+    addIssues(inputIssues(password, options));
+    addIssues(optionIssues(options));
     return result();
   }
 
@@ -99,12 +110,8 @@ export async function runValidation(
   // Oversized input is rejected on its raw length alone: it is never trimmed,
   // split into code points, scanned against the blocklist or hashed.
   if (exceedsMaxLength(password, options.maxLength)) {
-    addErrors(validateOptions(options));
-    addErrors([
-      `Password must not exceed ${effectiveMaxLength(
-        options.maxLength
-      )} characters.`,
-    ]);
+    addIssues(optionIssues(options));
+    addIssues([tooLongIssue(effectiveMaxLength(options.maxLength))]);
     return result();
   }
 
@@ -114,16 +121,16 @@ export async function runValidation(
   password = normalizePasswordInput(password, options);
 
   // Input validation
-  addErrors(validateInput(password, options));
-  if (errors.length >= errorLimit) {
+  addIssues(inputIssues(password, options));
+  if (issues.length >= errorLimit) {
     return result();
   }
 
   // Length validation. The raw input is within the maximum here, so only the
   // minimum (which applies to the trimmed password) can still fail. Invalid
   // limits were already reported by validateInput.
-  addErrors(checkLength(password, options.minLength, options.maxLength));
-  if (errors.length >= errorLimit) {
+  addIssues(lengthIssues(password, options.minLength, options.maxLength));
+  if (issues.length >= errorLimit) {
     return result();
   }
 
@@ -137,10 +144,10 @@ export async function runValidation(
       matchingSensitivity: options.matchingSensitivity,
       maxEditDistance: options.maxEditDistance,
       customDistanceCalculator: options.customDistanceCalculator,
-      errorLimit: errorLimit - errors.length, // Adjust error limit based on current errors
+      errorLimit: errorLimit - issues.length, // Adjust error limit based on current errors
     });
-    addErrors(blocklistResult.errors);
-    if (errors.length >= errorLimit) {
+    addIssues(blocklistResult.issues);
+    if (issues.length >= errorLimit) {
       return result();
     }
   }
@@ -162,7 +169,7 @@ export async function runValidation(
           timeoutMs
         )
       : await hibpValidatorForInput(password, originalPassword, timeoutMs);
-    addErrors(hibpResult.errors);
+    addIssues(hibpResult.issues);
   }
 
   return result();
@@ -172,7 +179,7 @@ export async function runValidation(
  * Validates a password against various criteria including length, blocklist, and breach checks.
  * @param {string} password - The password to validate.
  * @param {ValidationOptions} [options={}] - The validation options including minLength, maxLength, blocklist, scaling factors, HIBP check settings, and error limit.
- * @returns {Promise<ValidationResult>} - A promise that resolves to an object containing a boolean indicating validity and an array of error messages.
+ * @returns {Promise<ValidationResult>} - A promise that resolves to an object containing a boolean indicating validity, an array of error messages and the same errors as machine-readable issues (`issues[i].code`).
  */
 async function validatePassword(
   password: string,
