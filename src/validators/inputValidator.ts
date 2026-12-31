@@ -1,4 +1,4 @@
-// src\validators\inputValidator.ts
+import { issue, ValidationIssue } from "../validationResult";
 
 import { ValidationOptions } from "../types";
 import { isValidHibpTimeout, MAX_HIBP_TIMEOUT_MS } from "./hibpValidator";
@@ -26,20 +26,20 @@ export function isValidBlocklist(blocklist: readonly unknown[]): boolean {
  * Validates a blocklist. `undefined` and `null` mean "no blocklist".
  * Shared by the pipeline and the standalone `blocklistValidator`.
  */
-export function validateBlocklist(blocklist: unknown): string[] {
+export function validateBlocklist(blocklist: unknown): ValidationIssue[] {
   if (blocklist === undefined || blocklist === null) return [];
-  if (!Array.isArray(blocklist)) return ["Blocklist must be an array."];
-  return isValidBlocklist(blocklist) ? [] : [BLOCKLIST_ENTRY_ERROR];
+  if (!Array.isArray(blocklist)) return [issue("INVALID_BLOCKLIST", "Blocklist must be an array.")];
+  return isValidBlocklist(blocklist) ? [] : [issue("INVALID_BLOCKLIST_ENTRY", BLOCKLIST_ENTRY_ERROR)];
 }
 
 /**
  * Validates `errorLimit`. `undefined` means "no limit". Shared by the pipeline
  * and the standalone `blocklistValidator`.
  */
-export function validateErrorLimit(errorLimit: unknown): string[] {
+export function validateErrorLimit(errorLimit: unknown): ValidationIssue[] {
   if (errorLimit === undefined) return [];
-  if (!isNumber(errorLimit)) return ["Error limit must be a number."];
-  if (errorLimit < 1) return ["Error limit must be greater than or equal to 1."];
+  if (!isNumber(errorLimit)) return [issue("INVALID_ERROR_LIMIT", "Error limit must be a number.")];
+  if (errorLimit < 1) return [issue("INVALID_ERROR_LIMIT", "Error limit must be greater than or equal to 1.")];
   return [];
 }
 
@@ -59,7 +59,6 @@ export function effectiveErrorLimit(errorLimit: unknown): number {
 export type MatchingOptions = {
   matchingSensitivity?: unknown;
   maxEditDistance?: unknown;
-  customDistanceCalculator?: unknown;
 };
 
 /**
@@ -69,16 +68,16 @@ export type MatchingOptions = {
  * Checked on `!== undefined`, not truthiness: NaN is falsy and would otherwise
  * pass, then turn every fuzzy tolerance into NaN.
  */
-export function validateMatchingOptions(options: MatchingOptions): string[] {
-  const errors: string[] = [];
-  const { matchingSensitivity, maxEditDistance, customDistanceCalculator } =
+export function validateMatchingOptions(options: MatchingOptions): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
+  const { matchingSensitivity, maxEditDistance } =
     options;
 
   if (matchingSensitivity !== undefined) {
     if (!isNumber(matchingSensitivity)) {
-      errors.push("Matching sensitivity must be a number.");
+      errors.push(issue("INVALID_MATCHING_SENSITIVITY", "Matching sensitivity must be a number."));
     } else if (matchingSensitivity < 0 || matchingSensitivity > 1) {
-      errors.push("Matching sensitivity must be between 0 and 1.");
+      errors.push(issue("INVALID_MATCHING_SENSITIVITY", "Matching sensitivity must be between 0 and 1."));
     }
   }
 
@@ -86,17 +85,10 @@ export function validateMatchingOptions(options: MatchingOptions): string[] {
   // matchingSensitivity alone.
   if (maxEditDistance !== undefined) {
     if (!isNumber(maxEditDistance)) {
-      errors.push("Max tolerance must be a number.");
+      errors.push(issue("INVALID_MAX_EDIT_DISTANCE", "Max tolerance must be a number."));
     } else if (maxEditDistance < 0) {
-      errors.push("Max tolerance must be greater than or equal to 0.");
+      errors.push(issue("INVALID_MAX_EDIT_DISTANCE", "Max tolerance must be greater than or equal to 0."));
     }
-  }
-
-  if (
-    customDistanceCalculator !== undefined &&
-    typeof customDistanceCalculator !== "function"
-  ) {
-    errors.push("Custom distance calculator must be a function.");
   }
 
   return errors;
@@ -128,20 +120,20 @@ export function isValidLengthLimit(value: unknown): value is number {
  * Validates a pair of length limits. `undefined` means "use the default".
  * Shared by the pipeline and the standalone `lengthValidator`.
  */
-export function validateLengthLimits(minLength: unknown, maxLength: unknown): string[] {
-  const errors: string[] = [];
+export function validateLengthLimits(minLength: unknown, maxLength: unknown): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
   if (minLength !== undefined && !isValidLengthLimit(minLength)) {
-    errors.push("Minimum length must be a positive number.");
+    errors.push(issue("INVALID_MIN_LENGTH", "Minimum length must be a positive number."));
   }
   if (maxLength !== undefined && !isValidLengthLimit(maxLength)) {
-    errors.push("Maximum length must be a positive number.");
+    errors.push(issue("INVALID_MAX_LENGTH", "Maximum length must be a positive number."));
   }
   if (
     isValidLengthLimit(minLength) &&
     isValidLengthLimit(maxLength) &&
     minLength > maxLength
   ) {
-    errors.push("Minimum length cannot be greater than maximum length.");
+    errors.push(issue("INVALID_LENGTH_RANGE", "Minimum length cannot be greater than maximum length."));
   }
   return errors;
 }
@@ -150,17 +142,17 @@ export function validateLengthLimits(minLength: unknown, maxLength: unknown): st
  * Validates the input password against various criteria.
  * @param {string} password - The password to validate.
  * @param {ValidationOptions} options - The validation options including minLength, maxLength, blocklist, and fuzzyToleranceValue.
- * @returns {string[]} - An array of error messages if validation fails, or an empty array if validation passes.
+ * @returns {ValidationIssue[]} - An array of validation issues if validation fails, or an empty array if validation passes.
  */
 export function validateInput(
   password: string,
   options: ValidationOptions
-): string[] {
-  const errors: string[] = [];
+): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
 
   // Check if password is a string
   if (typeof password !== "string") {
-    errors.push("Password must be a string.");
+    errors.push(issue("INVALID_PASSWORD_TYPE", "Password must be a string."));
     return errors;
   }
 
@@ -171,7 +163,7 @@ export function validateInput(
 
   // Check if password is empty
   if (!password) {
-    errors.push("Password cannot be empty.");
+    errors.push(issue("EMPTY_PASSWORD", "Password cannot be empty."));
     return errors;
   }
 
@@ -183,10 +175,10 @@ export function validateInput(
  * Validates the options alone. Does not look at the password, so it is safe to
  * call for input that is too large to process.
  * @param {ValidationOptions} options - The validation options.
- * @returns {string[]} - An array of error messages, empty when the options are valid.
+ * @returns {ValidationIssue[]} - An array of validation issues, empty when the options are valid.
  */
-export function validateOptions(options: ValidationOptions): string[] {
-  const errors: string[] = [];
+export function validateOptions(options: ValidationOptions): ValidationIssue[] {
+  const errors: ValidationIssue[] = [];
 
   // Checked on `!== undefined` rather than truthiness: 0, NaN and null are
   // falsy and would otherwise slip through and silently disable the limit.
@@ -202,7 +194,7 @@ export function validateOptions(options: ValidationOptions): string[] {
     !isValidHibpTimeout(options.hibpTimeoutMs)
   ) {
     errors.push(
-      `HIBP timeout must be a finite number of milliseconds between 1 and ${MAX_HIBP_TIMEOUT_MS}.`
+      issue("INVALID_HIBP_TIMEOUT", `HIBP timeout must be a finite number of milliseconds between 1 and ${MAX_HIBP_TIMEOUT_MS}.`)
     );
   }
 
@@ -211,7 +203,7 @@ export function validateOptions(options: ValidationOptions): string[] {
     !isValidHibpDebounce(options.hibpDebounceMs)
   ) {
     errors.push(
-      `HIBP debounce must be a finite number of milliseconds between 0 and ${MAX_HIBP_TIMEOUT_MS}.`
+      issue("INVALID_HIBP_DEBOUNCE", `HIBP debounce must be a finite number of milliseconds between 0 and ${MAX_HIBP_TIMEOUT_MS}.`)
     );
   }
 

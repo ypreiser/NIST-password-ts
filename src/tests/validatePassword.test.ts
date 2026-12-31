@@ -249,16 +249,6 @@ describe("Password Validation", () => {
       }
     );
 
-    it("should handle custom distance calculator", async () => {
-      const result = await validatePassword("mypassword", {
-        blocklist: ["password"],
-        customDistanceCalculator: (term) => Math.floor(term.length / 4),
-      });
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toContain(
-        'Password contains a substring too similar to: "password".'
-      );
-    });
   });
 
   describe("Sad Path - HIBP Validation", () => {

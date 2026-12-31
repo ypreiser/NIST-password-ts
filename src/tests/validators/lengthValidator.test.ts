@@ -7,9 +7,11 @@ describe("Length Validator", () => {
   // Test utilities
   const createValidationResult = (
     isValid: boolean,
+    errorCodes: ValidationResult["errorCodes"] = [],
     errors: string[] = []
   ): ValidationResult => ({
     isValid,
+    errorCodes,
     errors,
   });
 
@@ -65,7 +67,7 @@ describe("Length Validator", () => {
     it("should reject password shorter than custom minimum", () => {
       const result = lengthValidator("short", 8, 64);
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_SHORT"], [
           "Password must be at least 8 characters.",
         ])
       );
@@ -74,7 +76,7 @@ describe("Length Validator", () => {
     it("should reject password shorter than default minimum", () => {
       const result = lengthValidator("TooShort");
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_SHORT"], [
           "Password must be at least 15 characters.",
         ])
       );
@@ -83,7 +85,7 @@ describe("Length Validator", () => {
     it("should reject empty password", () => {
       const result = lengthValidator("", 8, 64);
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_SHORT"], [
           "Password must be at least 8 characters.",
         ])
       );
@@ -94,7 +96,7 @@ describe("Length Validator", () => {
     it("should reject password longer than custom maximum", () => {
       const result = lengthValidator("A".repeat(65), 8, 64);
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_LONG"], [
           "Password must not exceed 64 characters.",
         ])
       );
@@ -103,7 +105,7 @@ describe("Length Validator", () => {
     it("should reject password longer than default maximum", () => {
       const result = lengthValidator("A".repeat(100001));
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_LONG"], [
           "Password must not exceed 100000 characters.",
         ])
       );
@@ -112,7 +114,7 @@ describe("Length Validator", () => {
     it("should reject long unicode password", () => {
       const result = lengthValidator("😁".repeat(65), 8, 64);
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_LONG"], [
           "Password must not exceed 64 characters.",
         ])
       );
@@ -123,7 +125,7 @@ describe("Length Validator", () => {
     it("should handle whitespace-only passwords", () => {
       const result = lengthValidator("   ", 8, 64);
       expect(result).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_SHORT"], [
           "Password must be at least 8 characters.",
         ])
       );
@@ -137,7 +139,7 @@ describe("Length Validator", () => {
       expect(
         lengthValidator("A".repeat(minLength - 1), minLength, maxLength)
       ).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_SHORT"], [
           "Password must be at least 8 characters.",
         ])
       );
@@ -146,7 +148,7 @@ describe("Length Validator", () => {
       expect(
         lengthValidator("A".repeat(maxLength + 1), minLength, maxLength)
       ).toEqual(
-        createValidationResult(false, [
+        createValidationResult(false, ["TOO_LONG"], [
           "Password must not exceed 64 characters.",
         ])
       );

@@ -1,4 +1,4 @@
-// src\validators\lengthValidator.ts
+import { issue, validationResult, ValidationIssue } from "../validationResult";
 import { getCodePointLength } from '../utils/utf8Length';
 import { validateLengthLimits } from './inputValidator';
 import { ValidationResult } from '../types';
@@ -26,11 +26,11 @@ export function checkLength(
   password: string,
   min: number = DEFAULT_MIN_LENGTH,
   max: number = DEFAULT_MAX_LENGTH
-): string[] {
+): ValidationIssue[] {
   const length = getCodePointLength(password);
-  const errors: string[] = [];
-  if (length < min) errors.push(`Password must be at least ${min} characters.`);
-  if (length > max) errors.push(`Password must not exceed ${max} characters.`);
+  const errors: ValidationIssue[] = [];
+  if (length < min) errors.push(issue("TOO_SHORT", `Password must be at least ${min} characters.`));
+  if (length > max) errors.push(issue("TOO_LONG", `Password must not exceed ${max} characters.`));
   return errors;
 }
 
@@ -52,7 +52,7 @@ export function checkLength(
  * Valid password
  * ```typescript
  * const result = lengthValidator("mySecurePassword", 8, 64);
- * // Returns: { isValid: true, errors: [] }
+ * // Returns: { isValid: true, errorCodes: [], errors: [] }
  * ```
  *
  * @example
@@ -61,6 +61,7 @@ export function checkLength(
  * const result = lengthValidator("short", 8, 64);
  * // Returns: {
  * //   isValid: false,
+ * //   errorCodes: ["TOO_SHORT"],
  * //   errors: ["Password must be at least 8 characters."]
  * // }
  * ```
@@ -71,7 +72,7 @@ export function checkLength(
  * const result = lengthValidator("pass👍word", 8, 64);
  * // "👍" is one code point (two UTF-16 units), so the length is 9
  * // "👍🏾" is two code points (the emoji and a skin-tone modifier) and counts as 2
- * // Returns: { isValid: true, errors: [] }
+ * // Returns: { isValid: true, errorCodes: [], errors: [] }
  * ```
  *
  * @example
@@ -80,6 +81,7 @@ export function checkLength(
  * const result = lengthValidator("x", 0);
  * // Returns: {
  * //   isValid: false,
+ * //   errorCodes: ["INVALID_MIN_LENGTH"],
  * //   errors: ["Minimum length must be a positive number."]
  * // }
  * ```
@@ -91,8 +93,8 @@ export function lengthValidator(
 ): ValidationResult {
   const configErrors = validateLengthLimits(min, max);
   if (configErrors.length > 0) {
-    return { isValid: false, errors: configErrors };
+    return validationResult(configErrors);
   }
   const errors = checkLength(password, min, max);
-  return { isValid: errors.length === 0, errors };
+  return validationResult(errors);
 }

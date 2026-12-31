@@ -29,6 +29,7 @@ describe("package entry point", () => {
     const result = await validator.validatePassword("short", { hibpCheck: false });
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["TOO_SHORT"],
       errors: ["Password must be at least 15 characters."],
     });
   });

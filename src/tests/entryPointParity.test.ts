@@ -33,19 +33,37 @@ describe.each(entryPoints)("%s", (_name, validate) => {
     vi.restoreAllMocks();
   });
 
+  it("keeps codes aligned with messages when the error limit cuts off a match", async () => {
+    const result = await validate("red blue", {
+      blocklist: Object.freeze(["red", "blue"]),
+      errorLimit: 2,
+      hibpCheck: false,
+    });
+    expect(result).toEqual({
+      isValid: false,
+      errorCodes: ["TOO_SHORT", "BLOCKLIST_MATCH"],
+      errors: [
+        "Password must be at least 15 characters.",
+        'Password contains a substring too similar to: "red".',
+      ],
+    });
+  });
+
   describe("defaults with omitted options", () => {
     it("should enforce the default minimum length of 15", async () => {
       expect(await validate("fourteen chars")).toEqual({
         isValid: false,
+        errorCodes: ["TOO_SHORT"],
         errors: ["Password must be at least 15 characters."],
       });
-      expect(await validate("fifteen chars!!")).toEqual({ isValid: true, errors: [] });
+      expect(await validate("fifteen chars!!")).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should enforce the default minimum when other options are given", async () => {
       const result = await validate("short", { hibpCheck: false, blocklist: ["unrelated"] });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_SHORT"],
         errors: ["Password must be at least 15 characters."],
       });
     });
@@ -54,6 +72,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
       const result = await validate("a".repeat(100_001), { hibpCheck: false });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_LONG"],
         errors: ["Password must not exceed 100000 characters."],
       });
     });
@@ -75,7 +94,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
 
     it.each(nonStrings)("should return an invalid result instead of throwing (%s)", async (_label, input) => {
       const result = await validate(input as string);
-      expect(result).toEqual({ isValid: false, errors: ["Password must be a string."] });
+      expect(result).toEqual({ isValid: false, errorCodes: ["INVALID_PASSWORD_TYPE"], errors: ["Password must be a string."] });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
@@ -85,13 +104,14 @@ describe.each(entryPoints)("%s", (_name, validate) => {
         minLength: 8,
         errorLimit: 5,
       });
-      expect(result).toEqual({ isValid: false, errors: ["Password must be a string."] });
+      expect(result).toEqual({ isValid: false, errorCodes: ["INVALID_PASSWORD_TYPE"], errors: ["Password must be a string."] });
     });
 
     it("should also report invalid options", async () => {
       const result = await validate(null as unknown as string, { matchingSensitivity: 5 });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["INVALID_PASSWORD_TYPE", "INVALID_MATCHING_SENSITIVITY"],
         errors: ["Password must be a string.", "Matching sensitivity must be between 0 and 1."],
       });
     });
@@ -128,7 +148,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
         errorLimit: limit as number,
         hibpCheck: false,
       });
-      expect(result).toEqual({ isValid: false, errors: [message] });
+      expect(result).toEqual({ isValid: false, errorCodes: ["INVALID_ERROR_LIMIT"], errors: [message] });
     });
 
     it("should still report a breach when errorLimit is NaN", async () => {
@@ -149,6 +169,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
 
       expect(limited).toEqual({
         isValid: false,
+        errorCodes: ["TOO_SHORT"],
         errors: ["Password must be at least 15 characters."],
       });
       expect(unlimited.isValid).toBe(false);
@@ -189,6 +210,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
       });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["INVALID_MIN_LENGTH"],
         errors: ["Minimum length must be a positive number."],
       });
     });
@@ -205,6 +227,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
     it("should accept the smallest valid limits", async () => {
       expect(await validate("a", { minLength: 1, maxLength: 1, hibpCheck: false })).toEqual({
         isValid: true,
+        errorCodes: [],
         errors: [],
       });
     });
@@ -247,7 +270,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
 
     it("should accept the largest supported timeout", async () => {
       const result = await validate("a long enough passphrase", { hibpTimeoutMs: 2_147_483_647 });
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should give up on a stalled lookup after the configured deadline", async () => {
@@ -264,6 +287,7 @@ describe.each(entryPoints)("%s", (_name, validate) => {
       await vi.advanceTimersByTimeAsync(2);
       expect(await pending).toEqual({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ["Unable to verify password against breach database. Please try again later."],
       });
     });

@@ -1,4 +1,5 @@
-// nist-password-validator\src\validators\blocklistValidator.ts
+import type { ValidationResult } from "../types";
+import { issue, validationResult, ValidationIssue } from "../validationResult";
 import { containsWithinDistance } from "../utils/levenshteinDistance";
 import {
   isValidBlocklist,
@@ -9,10 +10,6 @@ import {
 } from "./inputValidator";
 import { caseFold } from "../utils/caseFold";
 import { getCodePointLength } from "../utils/utf8Length";
-import {
-  warnDeprecated,
-  CUSTOM_DISTANCE_CALCULATOR_DEPRECATION,
-} from "../utils/deprecation";
 
 /**
  * Validates a password against a blocklist, allowing for fuzzy matching.
@@ -22,7 +19,7 @@ import {
  *
  * The options are validated as `validatePassword` validates them. An invalid
  * blocklist (not an array, or an entry that is not a string), invalid
- * matching options (`NaN`, out of range, a calculator that is not a function)
+ * matching options (`NaN`, out of range)
  * or an invalid `errorLimit` (`NaN`, below 1, not a number) make the result
  * invalid, with the configuration errors as the messages. `errorLimit`
  * applies to configuration errors too.
@@ -33,7 +30,6 @@ import {
  * @param {number} [options.matchingSensitivity=0.25] - Controls matching strictness based on term length. Default is 0.25 (25%).
  * @param {number} [options.minEditDistance] - Legacy parameter, currently unused. Kept for backward compatibility.
  * @param {number} [options.maxEditDistance=5] - Maximum character differences allowed for fuzzy matches. Default is 5.
- * @param {function} [options.customDistanceCalculator] - Deprecated, removed in 6.0.0. Custom function returning the fuzzy tolerance for a term. Use `matchingSensitivity` and `maxEditDistance` instead.
  * @param {boolean} [options.trimWhitespace=true] - Whether to trim leading/trailing whitespace from blocklist terms. Default is true.
  * @param {number} [options.errorLimit=Infinity] - Maximum number of errors to report. Default is Infinity.
  * @returns {ValidationResult} - An object containing a boolean indicating validity and an array of error messages.
@@ -44,6 +40,7 @@ import {
  * const result = blocklistValidator("password123", ["password", "admin"]);
  * // Returns: {
  * //   isValid: false,
+ * //   errorCodes: ["BLOCKLIST_MATCH"],
  * //   errors: ['Password contains a substring too similar to: "password".']
  * // }
  * ```
@@ -55,6 +52,7 @@ import {
  * // Detects "p@ssw0rd" is similar to "password"
  * // Returns: {
  * //   isValid: false,
+ * //   errorCodes: ["BLOCKLIST_MATCH"],
  * //   errors: ['Password contains a substring too similar to: "password".']
  * // }
  * ```
@@ -63,14 +61,14 @@ import {
  * Valid password (no matches)
  * ```typescript
  * const result = blocklistValidator("MySecurePass123", ["password", "admin"]);
- * // Returns: { isValid: true, errors: [] }
+ * // Returns: { isValid: true, errorCodes: [], errors: [] }
  * ```
  */
 export function blocklistValidator(
   password: string,
-  blocklist: string[] | null | undefined,
+  blocklist: readonly string[] | null | undefined,
   options: BlocklistOptions = {}
-): { isValid: boolean; errors: string[] } {
+): ValidationResult {
   // The same configuration rules as validatePassword and PasswordValidator.
   // JavaScript callers and configuration loaded at runtime can pass anything:
   // invalid configuration is reported, never thrown and never ignored.
@@ -82,12 +80,9 @@ export function blocklistValidator(
   if (configErrors.length > 0) {
     // errorLimit limits the messages, never validity. An invalid limit is
     // itself one of the errors, and then no limit applies.
-    return {
-      isValid: false,
-      errors: configErrors.slice(0, effectiveErrorLimit(options.errorLimit)),
-    };
+    return validationResult(configErrors.slice(0, effectiveErrorLimit(options.errorLimit)));
   }
-  return matchBlocklist(password, blocklist, options);
+  return validationResult(matchBlocklist(password, blocklist, options));
 }
 
 /** Options of {@link blocklistValidator}. */
@@ -95,8 +90,6 @@ export type BlocklistOptions = {
   matchingSensitivity?: number;
   minEditDistance?: number;
   maxEditDistance?: number;
-  /** @deprecated Deprecated since 5.1.0, removed in 6.0.0. Use `matchingSensitivity` and `maxEditDistance` instead. */
-  customDistanceCalculator?: (term: string, password: string) => number;
   trimWhitespace?: boolean;
   errorLimit?: number;
 };
@@ -108,27 +101,26 @@ export type BlocklistOptions = {
  */
 export function matchBlocklist(
   password: string,
-  blocklist: string[] | null | undefined,
+  blocklist: readonly string[] | null | undefined,
   options: BlocklistOptions = {}
-): { isValid: boolean; errors: string[] } {
+): ValidationIssue[] {
   const {
     matchingSensitivity = 0.25,
     maxEditDistance = 5,
-    customDistanceCalculator,
     trimWhitespace = true,
   } = options;
   // An unusable limit never suppresses errors (the pipeline reports it)
   const errorLimit = effectiveErrorLimit(options.errorLimit);
 
-  const errors: string[] = [];
+  const errors: ValidationIssue[] = [];
 
   if (!Array.isArray(blocklist) || blocklist.length === 0) {
-    return { isValid: true, errors };
+    return errors;
   }
 
   // Never throw on `.trim()`: an invalid blocklist is reported by the caller.
   if (!isValidBlocklist(blocklist)) {
-    return { isValid: false, errors: validateBlocklist(blocklist) };
+    return validateBlocklist(blocklist);
   }
 
   // Preprocess blocklist: folded term (used for matching) -> term as reported
@@ -148,29 +140,11 @@ export function matchBlocklist(
   const foldedPassword = caseFold(password);
   const passwordSymbols = [...foldedPassword];
 
-  if (typeof customDistanceCalculator === "function") {
-    warnDeprecated(
-      CUSTOM_DISTANCE_CALCULATOR_DEPRECATION.code,
-      CUSTOM_DISTANCE_CALCULATOR_DEPRECATION.message
-    );
-  }
-
   // Helper: Calculate fuzzy tolerance
   const calculateFuzzyTolerance = (term: string): number => {
-    const tolerance =
-      typeof customDistanceCalculator === "function"
-        ? customDistanceCalculator(term, password)
-        : Math.min(
-            Math.floor(getCodePointLength(term) * matchingSensitivity),
-            maxEditDistance
-          );
-    // A tolerance that is not a non-negative number (NaN from an invalid
-    // matchingSensitivity or maxEditDistance, a negative or non-numeric value
-    // from a custom calculator) must never switch matching off: fall back to
-    // exact matching. Infinity is kept: it already means exact matching below.
-    return typeof tolerance === "number" && tolerance >= 0
-      ? Math.floor(tolerance)
-      : 0;
+    const tolerance = Math.min(Math.floor(getCodePointLength(term) * matchingSensitivity), maxEditDistance);
+    // Invalid options are reported separately. Fall back to exact matching.
+    return tolerance >= 0 ? Math.floor(tolerance) : 0;
   };
 
   // Helper: Check if a password substring matches a (folded) blocklist term
@@ -198,12 +172,12 @@ export function matchBlocklist(
   // Validate against blocklist with early exit on error limit
   for (const [foldedTerm, term] of processedBlocklist) {
     if (isTermBlocked(foldedTerm)) {
-      errors.push(`Password contains a substring too similar to: "${term}".`);
+      errors.push(issue("BLOCKLIST_MATCH", `Password contains a substring too similar to: "${term}".`));
       if (errors.length >= errorLimit) {
         break; // Stop further checks when error limit is reached
       }
     }
   }
 
-  return { isValid: errors.length === 0, errors };
+  return errors;
 }

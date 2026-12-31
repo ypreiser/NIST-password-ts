@@ -63,15 +63,20 @@ try {
   lengthValidator,
   blocklistValidator,
   hibpValidator,
+  type ValidationErrorCode,
   type ValidationOptions,
   type ValidationResult,
 } from "nist-password-validator";
 
-const options: ValidationOptions = { minLength: 15, hibpCheck: false, errorLimit: 2 };
+const blocklist = ["example"] as const;
+// @ts-expect-error The deprecated callback has been removed
+const removed: ValidationOptions = { customDistanceCalculator: () => 0 };
+const options: ValidationOptions = { blocklist, minLength: 15, hibpCheck: false, errorLimit: 2 };
 const viaFunction: Promise<ValidationResult> = validatePassword("example password", options);
 const viaClass: Promise<ValidationResult> = new PasswordValidator(options).validate("example password");
 const length: ValidationResult = lengthValidator("example password", 8, 64);
-const blocklist: { isValid: boolean; errors: string[] } = blocklistValidator("example", ["example"]);
+const blocked: ValidationResult = blocklistValidator("example", blocklist);
+const codes: ValidationErrorCode[] = length.errorCodes;
 const breach: Promise<ValidationResult> = hibpValidator("example password");
 
 // The declarations must be real types, not an implicit "any"
@@ -111,11 +116,11 @@ export { viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sa
   compile("consumer.ts", { module: "ESNext", moduleResolution: "Bundler" });
 
   // 4. The installed package must load and work at runtime, both ways
-  const expected = "[false,true]";
+  const expected = '[[false,["TOO_SHORT"]],[true,[]]]';
   const body = `Promise.all([
     lib.validatePassword("short", { hibpCheck: false }),
     new lib.PasswordValidator({ hibpCheck: false }).validate("a long enough passphrase"),
-  ]).then((results) => console.log(JSON.stringify(results.map((r) => r.isValid))));`;
+  ]).then((results) => console.log(JSON.stringify(results.map((r) => [r.isValid, r.errorCodes]))));`;
   const viaRequire = run(
     process.execPath,
     ["-e", `const lib = require("nist-password-validator"); ${body}`],
@@ -147,17 +152,21 @@ export { viaFunction, viaClass, length, blocklist, breach, wrong, viaDefault, sa
   ).trim();
   if (requireShape !== "function function") fail(`unexpected require() shape ${requireShape}`);
 
-  // 5. Deep imports of built files keep working through the exports map
-  const deep = run(
+  // 5. Neither module format exposes internal paths.
+  run(
     process.execPath,
     [
-      "-e",
-      `const { lengthValidator } = require("nist-password-validator/dist/validators/lengthValidator.js");
-       console.log(lengthValidator("short", 8, 64).isValid);`,
+      "--input-type=module", "-e",
+      `import assert from "node:assert/strict";
+       import { createRequire } from "node:module";
+       const require = createRequire(import.meta.url);
+       const path = "nist-password-validator/dist/validators/lengthValidator.js";
+       const blocked = { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" };
+       assert.throws(() => require(path), blocked);
+       await assert.rejects(import(path), blocked);`,
     ],
     consumer
-  ).trim();
-  if (deep !== "false") fail(`unexpected deep import result ${deep}`);
+  );
 
   if (!process.exitCode) {
     console.log(`check-package: ok (${files.length} files; CommonJS and ES module types and runtime verified)`);

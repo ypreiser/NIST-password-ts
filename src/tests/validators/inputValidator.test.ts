@@ -1,7 +1,10 @@
 // nist-password-validator\src\tests\validators\inputValidator.test.ts
 import { describe, expect, it } from "vitest";
-import { validateInput } from "../../validators/inputValidator";
+import { validateInput as inputIssues } from "../../validators/inputValidator";
 import type { ValidationOptions } from "../../types";
+
+const validateInput = (...args: Parameters<typeof inputIssues>) =>
+  inputIssues(...args).map(issue => issue.message);
 
 describe("Input Validator", () => {
   // Test utilities

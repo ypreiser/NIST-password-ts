@@ -17,7 +17,7 @@ import {
 import levenshteinDistance, {
   containsWithinDistance,
 } from "../utils/levenshteinDistance";
-import { getCodePointLength, getUtf8Length } from "../utils/utf8Length";
+import { getCodePointLength } from "../utils/utf8Length";
 import type { ValidationOptions } from "../types";
 
 const PADDING = "0000000000000000000000000000000000A:0";
@@ -35,6 +35,7 @@ describe("fuzzy blocklist matching", () => {
   ])("should reject a single-edit %s match", (_label, password) => {
     expect(blocklistValidator(password, ["example"])).toEqual({
       isValid: false,
+      errorCodes: ["BLOCKLIST_MATCH"],
       errors: [BLOCKED],
     });
   });
@@ -127,22 +128,6 @@ describe("invalid fuzzy options never disable exact matching", () => {
     expect(viaClass).toEqual(result);
   });
 
-  it.each([NaN, -1, -Infinity, "2" as unknown as number, undefined as unknown as number])(
-    "should fall back to exact matching when a custom calculator returns %s",
-    (value) => {
-      const result = blocklistValidator("this contains example here", ["example"], {
-        customDistanceCalculator: () => value,
-      });
-      expect(result).toEqual({ isValid: false, errors: [BLOCKED] });
-    }
-  );
-
-  it("should reject a non-function customDistanceCalculator", () => {
-    expect(
-      validateOptions({ customDistanceCalculator: 3 as unknown as () => number })
-    ).toEqual(["Custom distance calculator must be a function."]);
-  });
-
   it("should still accept matchingSensitivity 0 and maxEditDistance Infinity", () => {
     expect(validateOptions({ matchingSensitivity: 0, maxEditDistance: Infinity })).toEqual([]);
   });
@@ -157,10 +142,10 @@ describe("standalone blocklistValidator configuration", () => {
     ["maxEditDistance: NaN", { maxEditDistance: NaN }, "Max tolerance must be a number."],
     ["maxEditDistance: -1", { maxEditDistance: -1 }, "Max tolerance must be greater than or equal to 0."],
     ["maxEditDistance: null", { maxEditDistance: null }, "Max tolerance must be a number."],
-    ["customDistanceCalculator: 3", { customDistanceCalculator: 3 }, "Custom distance calculator must be a function."],
   ])("should report %s like validatePassword does", async (_label, option, message) => {
     expect(blocklistValidator("unrelated", ["example"], option)).toEqual({
       isValid: false,
+      errorCodes: ["matchingSensitivity" in option ? "INVALID_MATCHING_SENSITIVITY" : "INVALID_MAX_EDIT_DISTANCE"],
       errors: [message],
     });
 
@@ -178,13 +163,14 @@ describe("standalone blocklistValidator configuration", () => {
   it("should report a blocklist that is not an array", () => {
     expect(blocklistValidator("unrelated", "example" as unknown as string[])).toEqual({
       isValid: false,
+      errorCodes: ["INVALID_BLOCKLIST"],
       errors: ["Blocklist must be an array."],
     });
   });
 
   it("should still treat null and undefined as no blocklist", () => {
-    expect(blocklistValidator("unrelated", null)).toEqual({ isValid: true, errors: [] });
-    expect(blocklistValidator("unrelated", undefined)).toEqual({ isValid: true, errors: [] });
+    expect(blocklistValidator("unrelated", null)).toEqual({ isValid: true, errorCodes: [], errors: [] });
+    expect(blocklistValidator("unrelated", undefined)).toEqual({ isValid: true, errorCodes: [], errors: [] });
   });
 });
 
@@ -198,7 +184,7 @@ describe("standalone blocklistValidator errorLimit", () => {
 
   it("should apply errorLimit to configuration errors", async () => {
     const options = { matchingSensitivity: NaN, maxEditDistance: NaN, errorLimit: 1 };
-    const expected = { isValid: false, errors: ["Matching sensitivity must be a number."] };
+    const expected = { isValid: false, errorCodes: ["INVALID_MATCHING_SENSITIVITY"], errors: ["Matching sensitivity must be a number."] };
     expect(blocklistValidator("unrelated", ["example"], options)).toEqual(expected);
     expect(await pipeline(options)).toEqual(expected);
   });
@@ -210,7 +196,7 @@ describe("standalone blocklistValidator errorLimit", () => {
     ["2", "Error limit must be a number."],
     [null, "Error limit must be a number."],
   ])("should report errorLimit %s like validatePassword does", async (errorLimit, message) => {
-    const expected = { isValid: false, errors: [message] };
+    const expected = { isValid: false, errorCodes: ["INVALID_ERROR_LIMIT"], errors: [message] };
     expect(
       blocklistValidator("unrelated", ["example"], { errorLimit: errorLimit as number })
     ).toEqual(expected);
@@ -236,6 +222,7 @@ describe("standalone blocklistValidator errorLimit", () => {
     expect(blocklistValidator("zzexamplezz", blocklist).errors).toHaveLength(3);
     expect(blocklistValidator("zzexamplezz", blocklist, { errorLimit: 2 })).toEqual({
       isValid: false,
+      errorCodes: ["BLOCKLIST_MATCH", "BLOCKLIST_MATCH"],
       errors: [
         'Password contains a substring too similar to: "example".',
         'Password contains a substring too similar to: "sample".',
@@ -246,34 +233,9 @@ describe("standalone blocklistValidator errorLimit", () => {
   it("should never let an unusable errorLimit suppress matches in matchBlocklist", () => {
     for (const errorLimit of [0, NaN, -1]) {
       expect(
-        matchBlocklist("zzexamplezz", ["example", "sample"], { errorLimit }).errors
+        matchBlocklist("zzexamplezz", ["example", "sample"], { errorLimit })
       ).toHaveLength(2);
     }
-  });
-});
-
-describe("non-function customDistanceCalculator", () => {
-  const options = {
-    blocklist: ["example"],
-    hibpCheck: false,
-    customDistanceCalculator: 3 as unknown as () => number,
-  };
-  const password = "a long password with example";
-
-  it("should return a result, not throw, from every entry point", async () => {
-    const fromPipeline = await validatePassword(password, options);
-    expect(fromPipeline.isValid).toBe(false);
-    expect(fromPipeline.errors).toContain("Custom distance calculator must be a function.");
-    // The blocklist still runs, with the default tolerance
-    expect(fromPipeline.errors).toContain(BLOCKED);
-
-    expect(await new PasswordValidator(options).validate(password)).toEqual(fromPipeline);
-    expect(await new PasswordValidator().validate(password, options)).toEqual(fromPipeline);
-
-    expect(blocklistValidator(password, ["example"], options)).toEqual({
-      isValid: false,
-      errors: ["Custom distance calculator must be a function."],
-    });
   });
 });
 
@@ -286,7 +248,7 @@ describe("sparse blocklist arrays", () => {
   };
 
   it("should return a result, not throw, from every entry point", async () => {
-    const expected = { isValid: false, errors: ["Blocklist entries must be strings."] };
+    const expected = { isValid: false, errorCodes: ["INVALID_BLOCKLIST_ENTRY"], errors: ["Blocklist entries must be strings."] };
     expect(blocklistValidator("unrelated", new Array(1))).toEqual(expected);
     expect(blocklistValidator("unrelated", sparse())).toEqual(expected);
 
@@ -300,16 +262,14 @@ describe("sparse blocklist arrays", () => {
 
 describe("matchBlocklist (pipeline matcher)", () => {
   it("should not throw on invalid input it is never meant to receive", () => {
-    expect(matchBlocklist("unrelated", new Array(1))).toEqual({
-      isValid: false,
-      errors: ["Blocklist entries must be strings."],
-    });
+    expect(matchBlocklist("unrelated", new Array(1))).toEqual([
+      { code: "INVALID_BLOCKLIST_ENTRY", message: "Blocklist entries must be strings." },
+    ]);
     expect(
       matchBlocklist("zzexamplezz", ["example"], {
-        customDistanceCalculator: 3 as unknown as () => number,
         matchingSensitivity: NaN,
       })
-    ).toEqual({ isValid: false, errors: [BLOCKED] });
+    ).toEqual([{ code: "BLOCKLIST_MATCH", message: BLOCKED }]);
   });
 });
 
@@ -319,6 +279,7 @@ describe("malformed blocklist entries", () => {
   it("should return a result, not throw, from the standalone validator", () => {
     expect(blocklistValidator("anything at all", malformed)).toEqual({
       isValid: false,
+      errorCodes: ["INVALID_BLOCKLIST_ENTRY"],
       errors: ["Blocklist entries must be strings."],
     });
   });
@@ -327,6 +288,7 @@ describe("malformed blocklist entries", () => {
     const options = { blocklist: malformed, hibpCheck: false };
     const expected = {
       isValid: false,
+      errorCodes: ["INVALID_BLOCKLIST_ENTRY"],
       errors: ["Blocklist entries must be strings."],
     };
     expect(await validatePassword("a perfectly long password", options)).toEqual(expected);
@@ -337,15 +299,15 @@ describe("malformed blocklist entries", () => {
 });
 
 describe("standalone lengthValidator limits", () => {
-  it.each<[string, number, number | undefined, string[]]>([
-    ["min 0", 0, undefined, ["Minimum length must be a positive number."]],
-    ["min NaN", NaN, undefined, ["Minimum length must be a positive number."]],
-    ["min -5", -5, undefined, ["Minimum length must be a positive number."]],
-    ["max 0", 1, 0, ["Maximum length must be a positive number."]],
-    ["max NaN", 1, NaN, ["Maximum length must be a positive number."]],
-    ["min > max", 10, 5, ["Minimum length cannot be greater than maximum length."]],
-  ])("should reject %s", (_label, min, max, errors) => {
-    expect(lengthValidator("x", min, max)).toEqual({ isValid: false, errors });
+  it.each<[string, number, number | undefined, string, string[]]>([
+    ["min 0", 0, undefined, "INVALID_MIN_LENGTH", ["Minimum length must be a positive number."]],
+    ["min NaN", NaN, undefined, "INVALID_MIN_LENGTH", ["Minimum length must be a positive number."]],
+    ["min -5", -5, undefined, "INVALID_MIN_LENGTH", ["Minimum length must be a positive number."]],
+    ["max 0", 1, 0, "INVALID_MAX_LENGTH", ["Maximum length must be a positive number."]],
+    ["max NaN", 1, NaN, "INVALID_MAX_LENGTH", ["Maximum length must be a positive number."]],
+    ["min > max", 10, 5, "INVALID_LENGTH_RANGE", ["Minimum length cannot be greater than maximum length."]],
+  ])("should reject %s", (_label, min, max, code, errors) => {
+    expect(lengthValidator("x", min, max)).toEqual({ isValid: false, errorCodes: [code], errors });
   });
 
   it("should reject null limits from JavaScript callers", () => {
@@ -353,7 +315,7 @@ describe("standalone lengthValidator limits", () => {
   });
 
   it("should keep working for valid limits", () => {
-    expect(lengthValidator("abc", 1, 3)).toEqual({ isValid: true, errors: [] });
+    expect(lengthValidator("abc", 1, 3)).toEqual({ isValid: true, errorCodes: [], errors: [] });
     expect(lengthValidator("abcd", 1, 3).isValid).toBe(false);
     expect(lengthValidator("a".repeat(15)).isValid).toBe(true);
   });
@@ -368,7 +330,7 @@ describe("hibpDebounceMs bounds", () => {
   it.each([NaN, Infinity, -1, 2_147_483_648, "5" as unknown as number])(
     "should reject %s",
     (value) => {
-      expect(validateOptions({ hibpDebounceMs: value })).toEqual([
+      expect(validateOptions({ hibpDebounceMs: value }).map(issue => issue.message)).toEqual([
         "HIBP debounce must be a finite number of milliseconds between 0 and 2147483647.",
       ]);
     }
@@ -401,7 +363,7 @@ describe("debouncer cache lifecycle", () => {
 
     await vi.advanceTimersByTimeAsync(50);
     await expect(Promise.all(pending)).resolves.toEqual(
-      Array(4).fill({ isValid: true, errors: [] })
+      Array(4).fill({ isValid: true, errorCodes: [], errors: [] })
     );
     expect(cache.size).toBe(0);
   });
@@ -442,7 +404,4 @@ describe("code point length", () => {
     expect(getCodePointLength("👍🏾")).toBe(2);
   });
 
-  it("should keep the deprecated name as an alias", () => {
-    expect(getUtf8Length).toBe(getCodePointLength);
-  });
 });

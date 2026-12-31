@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ---
 
+## 6.0.0 (unreleased)
+
+### Upgrading from 5.x
+
+- Import public validators and types from `nist-password-validator`. For example, replace an import from `nist-password-validator/dist/validators/lengthValidator.js` with `import { lengthValidator } from "nist-password-validator"`. Internal `dist/*` paths and the deprecated `getUtf8Length` alias are gone. For a Unicode code point count, use `[...value].length`. CommonJS, ES modules and the default export remain supported.
+- Remove `customDistanceCalculator`. JavaScript callers passing it now get the built-in matching rules. Set `matchingSensitivity` and `maxEditDistance` for the whole list. If terms need different tolerances, group them by policy and call `blocklistValidator` separately for each group. Review your matching tests before upgrading.
+- Update mocks and exact result comparisons to include `errorCodes` alongside `errors`. Each code corresponds to the message at the same index. See [validation error codes](README.md#validation-error-codes).
+- Blocklists now accept readonly arrays. If you mutate `options.blocklist` through the `ValidationOptions` type, create a new array instead.
+
+---
+
 ## [5.1.0] - 2026-12-29
 
 These fixes close cases where a configured check could pass without working. Upgrading is recommended for every 5.0.0 user.
