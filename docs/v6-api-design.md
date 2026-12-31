@@ -51,7 +51,7 @@ type ValidatorOptions = {
   minLength?: number;                 // default 15
   maxLength?: number;                 // default 1024
   trimWhitespace?: boolean;           // default true
-  unicodeNormalization?: "NFKC" | "NFKD" | "NFC" | false; // default "NFKC"
+  unicodeNormalization?: "NFC" | "NFKC" | "NFKD" | false; // default "NFC"
   commonPasswords?: Iterable<string>; // default none
   forbiddenTerms?: readonly string[]; // default none
   fuzzyMatching?: boolean | FuzzyOptions; // default false
@@ -149,6 +149,8 @@ Per-call terms are user data, so a term shorter than 3 characters is skipped ins
 
 The application should hash `validator.normalize(password)` at registration and at login, so the stored credential is the one that was validated. An application that stores the raw input instead should set `trimWhitespace: false` and `unicodeNormalization: false`, which makes `normalize` the identity.
 
+The default, NFC, is the form the final SP 800-63B-4 (section 3.1.1.2) says verifiers should apply before hashing. The second public draft named NFKC or NFKD; those remain available for applications that already store passwords that way.
+
 The result never contains the password in any form.
 
 ## Results
@@ -214,6 +216,7 @@ There is no `errorLimit`. The local rules are cheap and bounded by `maxLength`, 
 ## Matching rules
 
 - **Length** is counted in Unicode code points of the normalized password.
+- **List comparisons** (`commonPasswords`, `forbiddenTerms`) use a matching form of the password and of each entry: NFKC, then case folding. This is internal to matching and independent of `unicodeNormalization`, so a full-width or ligature spelling of a listed word still matches. It never affects the length count, the breach check or what `normalize` returns.
 - **`commonPasswords`** compares the whole normalized password with each entry, ignoring case. This is the comparison SP 800-63B-4 specifies.
 - **`forbiddenTerms`** rejects a password that contains a term, ignoring case. This is a stricter policy than NIST specifies and rejects passwords NIST would accept.
 - **`fuzzyMatching`** applies to `forbiddenTerms` only. A term matches when some substring of the password is within the allowed number of edits (insertions, deletions, substitutions). The allowance is `min(floor(termLength * sensitivity), maxEdits)`; when that is 0, the term is matched exactly. `true` means the defaults.
@@ -279,8 +282,7 @@ For character counters in a UI. It counts the string as given; pass `validator.n
 
 ## Decisions to confirm
 
-1. **Default `unicodeNormalization: "NFKC"`.** This follows my reading of SP 800-63B-4 section 3.1.1.2 (NFKC or NFKD before hashing). The section text should be checked before this default is fixed.
-2. **No default export.** The draft pull request for v6 keeps it.
-3. **No `errorLimit`.** Replaced by skipping the breach check after a local rejection.
-4. **Fuzzy matching off by default.** v5 has it on.
-5. **Three-character minimum for forbidden terms.** Shorter terms reject a large share of all passwords.
+1. **No default export.** The draft pull request for v6 keeps it.
+2. **No `errorLimit`.** Replaced by skipping the breach check after a local rejection.
+3. **Fuzzy matching off by default.** v5 has it on.
+4. **Three-character minimum for forbidden terms.** Shorter terms reject a large share of all passwords.
