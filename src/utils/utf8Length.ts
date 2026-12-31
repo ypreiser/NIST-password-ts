@@ -11,9 +11,3 @@ export function getCodePointLength(input: string): number {
   }
   return length;
 }
-
-/**
- * @deprecated Use {@link getCodePointLength}. Kept for deep imports; the name
- * was misleading, as the count is in code points, not UTF-8 bytes.
- */
-export const getUtf8Length = getCodePointLength;

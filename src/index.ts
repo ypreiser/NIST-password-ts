@@ -14,7 +14,7 @@ export {
   hibpValidator,
   PasswordValidator,
 };
-export type { ValidationOptions, ValidationResult } from "./types";
+export type { ValidationErrorCode, ValidationOptions, ValidationResult } from "./types";
 
 /**
  * Default export: the same functions as the named exports, collected in one

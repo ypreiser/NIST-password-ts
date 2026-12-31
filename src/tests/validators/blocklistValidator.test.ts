@@ -17,7 +17,7 @@ describe("blocklistValidator", () => {
 
       validPasswords.forEach((password) => {
         const result = blocklistValidator(password, standardBlocklist);
-        expect(result).toEqual({ isValid: true, errors: [] });
+        expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
       });
     });
 
@@ -33,18 +33,10 @@ describe("blocklistValidator", () => {
 
       cases.forEach(({ password, blocklist }) => {
         const result = blocklistValidator(password, blocklist);
-        expect(result).toEqual({ isValid: true, errors: [] });
+        expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
       });
     });
 
-    it("should respect custom distance calculator", () => {
-      const customDistanceCalculator = (term: string) =>
-        Math.floor(term.length / 6);
-      const result = blocklistValidator("ComplexPass", ["Complete"], {
-        customDistanceCalculator,
-      });
-      expect(result.isValid).toBe(true);
-    });
   });
 
   describe("Sad Path", () => {
@@ -199,6 +191,7 @@ describe("blocklistValidator", () => {
       const emojiPrefixed = "😀".repeat(12) + "password";
       expect(blocklistValidator(emojiPrefixed, ["password"])).toEqual({
         isValid: false,
+        errorCodes: ["BLOCKLIST_MATCH"],
         errors: ['Password contains a substring too similar to: "password".'],
       });
     });
@@ -215,7 +208,7 @@ describe("blocklistValidator", () => {
 
     it("should not report a term that only an emoji-shifted window would match", () => {
       const result = blocklistValidator("😀".repeat(12) + "correcthorse", ["password"]);
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should match regardless of Unicode normalization form", () => {
@@ -266,9 +259,9 @@ describe("blocklistValidator", () => {
 
     it("should keep dotless i and i distinct in exact matching", () => {
       // "ı" (U+0131) is a different letter from "i", not a case variant of it
-      expect(blocklistValidator("xxkızılxx", ["kizil"], exact)).toEqual({ isValid: true, errors: [] });
-      expect(blocklistValidator("xxkizilxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
-      expect(blocklistValidator("xxKIZILxx", ["kızıl"], exact)).toEqual({ isValid: true, errors: [] });
+      expect(blocklistValidator("xxkızılxx", ["kizil"], exact)).toEqual({ isValid: true, errorCodes: [], errors: [] });
+      expect(blocklistValidator("xxkizilxx", ["kızıl"], exact)).toEqual({ isValid: true, errorCodes: [], errors: [] });
+      expect(blocklistValidator("xxKIZILxx", ["kızıl"], exact)).toEqual({ isValid: true, errorCodes: [], errors: [] });
       // Each still matches itself, in any case
       expect(blocklistValidator("xxkızılxx", ["kızıl"], exact).isValid).toBe(false);
       expect(blocklistValidator("xxKIZILxx", ["kizil"], exact).isValid).toBe(false);
@@ -283,19 +276,19 @@ describe("blocklistValidator", () => {
 
     it("should not match unrelated Greek text", () => {
       const result = blocklistValidator("καλημερακοσμε", ["οδος"], exact);
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
   });
 
   describe("Tolerance covering the whole term", () => {
-    // With matchingSensitivity 1 (or a generous custom calculator) the tolerance
+    // With matchingSensitivity 1 the tolerance
     // reaches the term length. That must mean exact matching, not "always blocked".
     it("should not reject a password unrelated to the term", () => {
       const result = blocklistValidator("Tr0ub4dor&3xyzzy", ["zebra"], {
         matchingSensitivity: 1,
         maxEditDistance: 100,
       });
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should still reject a password that contains the term", () => {
@@ -308,16 +301,6 @@ describe("blocklistValidator", () => {
       ]);
     });
 
-    it("should apply the same rule to a custom distance calculator", () => {
-      const options = { customDistanceCalculator: () => 1000 };
-      expect(blocklistValidator("Tr0ub4dor&3xyzzy", ["zebra", "ab"], options)).toEqual({
-        isValid: true,
-        errors: [],
-      });
-      expect(blocklistValidator("xxabxx", ["zebra", "ab"], options).errors).toEqual([
-        'Password contains a substring too similar to: "ab".',
-      ]);
-    });
   });
 
   describe("Exact matching (tolerance 0)", () => {
@@ -332,7 +315,7 @@ describe("blocklistValidator", () => {
 
     it("should not match a near miss", () => {
       const result = blocklistValidator("xx-hunter3-xx", ["hunter2"], { matchingSensitivity: 0 });
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
   });
 

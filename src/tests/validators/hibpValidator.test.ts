@@ -27,6 +27,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('SecurePass123!');
       expect(result).toEqual<ValidationResult>({ 
         isValid: true, 
+        errorCodes: [],
         errors: [] 
       });
     });
@@ -39,7 +40,7 @@ describe('HIBP Password Validator', () => {
       });
 
       const result = await hibpValidator('AnotherSecurePass456!');
-      expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(result).toEqual<ValidationResult>({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it('should match the suffix case-insensitively', async () => {
@@ -64,6 +65,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator(password);
       expect(result).toEqual<ValidationResult>({ 
         isValid: false, 
+        errorCodes: ["COMPROMISED"],
         errors: ['Password has been compromised in a data breach.'] 
       });
     });
@@ -81,6 +83,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });
@@ -93,6 +96,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });
@@ -114,6 +118,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });
@@ -135,6 +140,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });
@@ -150,6 +156,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('password123');
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });
@@ -165,6 +172,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator('!@#$%^&*()_+{}:"<>?😀');
       expect(result).toEqual<ValidationResult>({ 
         isValid: true, 
+        errorCodes: [],
         errors: [] 
       });
     });
@@ -179,6 +187,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator(longPassword);
       expect(result).toEqual<ValidationResult>({ 
         isValid: true, 
+        errorCodes: [],
         errors: [] 
       });
     });
@@ -196,6 +205,7 @@ describe('HIBP Password Validator', () => {
       const result = await hibpValidator(password);
       expect(result).toEqual<ValidationResult>({ 
         isValid: true, 
+        errorCodes: [],
         errors: [] 
       });
     });
@@ -204,6 +214,7 @@ describe('HIBP Password Validator', () => {
   describe('Request deadline', () => {
     const unavailable: ValidationResult = {
       isValid: false,
+      errorCodes: ["HIBP_UNAVAILABLE"],
       errors: ['Unable to verify password against breach database. Please try again later.'],
     };
 
@@ -261,7 +272,7 @@ describe('HIBP Password Validator', () => {
 
       const result = await hibpValidator('SecurePass123!', 2000);
 
-      expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+      expect(result).toEqual<ValidationResult>({ isValid: true, errorCodes: [], errors: [] });
       expect(clear).toHaveBeenCalled();
     });
 
@@ -278,7 +289,7 @@ describe('HIBP Password Validator', () => {
 
         const result = await hibpValidator('SecurePass123!', timeout);
 
-        expect(result).toEqual<ValidationResult>({ isValid: true, errors: [] });
+        expect(result).toEqual<ValidationResult>({ isValid: true, errorCodes: [], errors: [] });
         expect(delays).toEqual([5000]);
       }
     );
@@ -314,6 +325,7 @@ describe('HIBP Password Validator', () => {
 
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["COMPROMISED"],
         errors: ['Password has been compromised in a data breach.'],
       });
       expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -329,6 +341,7 @@ describe('HIBP Password Validator', () => {
 
       expect(result).toEqual<ValidationResult>({
         isValid: false,
+        errorCodes: ["HIBP_UNAVAILABLE"],
         errors: ['Unable to verify password against breach database. Please try again later.'],
       });
     });

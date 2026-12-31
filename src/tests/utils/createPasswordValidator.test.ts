@@ -122,6 +122,7 @@ describe("createPasswordValidator Tests", () => {
     const result = await validator.validate("thisisaverylongpasswordtest");
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["TOO_LONG"],
       errors: ["Password must not exceed 10 characters."],
     });
   });
@@ -143,6 +144,7 @@ describe("createPasswordValidator Tests", () => {
 
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["TOO_LONG"],
       errors: ["Password must not exceed 100000 characters."],
     });
     // Neither the blocklist scan nor the breach lookup runs on oversized input
@@ -158,6 +160,7 @@ describe("createPasswordValidator Tests", () => {
 
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["TOO_LONG"],
       errors: ["Password must not exceed 100000 characters."],
     });
     expect(digest).not.toHaveBeenCalled();
@@ -179,6 +182,7 @@ describe("createPasswordValidator Tests", () => {
 
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["TOO_LONG"],
       errors: ["Password must not exceed 100000 characters."],
     });
     expect(trimCalls).toBe(0);
@@ -188,7 +192,7 @@ describe("createPasswordValidator Tests", () => {
 
   it("should accept a password of exactly the default maxLength", async () => {
     const validator = new PasswordValidator({ hibpCheck: false });
-    expect(await validator.validate("a".repeat(100_000))).toEqual({ isValid: true, errors: [] });
+    expect(await validator.validate("a".repeat(100_000))).toEqual({ isValid: true, errorCodes: [], errors: [] });
     expect((await validator.validate("a".repeat(100_001))).isValid).toBe(false);
   });
 
@@ -205,6 +209,7 @@ describe("createPasswordValidator Tests", () => {
     const result = await new PasswordValidator({ minLength: 8 }).validate(padded);
     expect(result).toEqual({
       isValid: false,
+      errorCodes: ["COMPROMISED"],
       errors: ["Password has been compromised in a data breach."],
     });
   });
@@ -241,7 +246,7 @@ describe("createPasswordValidator Tests", () => {
       hibpCheck: false,
     });
 
-    expect(await validator.validate("       a       ")).toEqual({ isValid: true, errors: [] });
+    expect(await validator.validate("       a       ")).toEqual({ isValid: true, errorCodes: [], errors: [] });
   });
 
   it("should not let separate validator instances supersede each other's debounced checks", async () => {
@@ -254,8 +259,8 @@ describe("createPasswordValidator Tests", () => {
 
       await vi.advanceTimersByTimeAsync(60);
 
-      expect(await first).toEqual({ isValid: true, errors: [] });
-      expect(await second).toEqual({ isValid: true, errors: [] });
+      expect(await first).toEqual({ isValid: true, errorCodes: [], errors: [] });
+      expect(await second).toEqual({ isValid: true, errorCodes: [], errors: [] });
       expect(global.fetch).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

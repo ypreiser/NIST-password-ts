@@ -1,4 +1,4 @@
-// nist-password-validator\src\validatePassword .ts
+import { issue, issuesFrom, validationResult, ValidationIssue } from "./validationResult";
 import {
   lengthValidator,
   checkLength,
@@ -73,18 +73,18 @@ export async function runValidation(
   options: ValidationOptions = {},
   hibpDebouncers?: HibpDebouncerCache
 ): Promise<ValidationResult> {
-  const errors: string[] = [];
+  const errors: ValidationIssue[] = [];
   const errorLimit = effectiveErrorLimit(options.errorLimit);
   // Validity is tracked separately from the reported errors: `errorLimit`
   // only limits how many messages are returned, never whether a check failed.
   let failed = false;
 
-  const addErrors = (newErrors: string[]) => {
+  const addErrors = (newErrors: ValidationIssue[]) => {
     if (newErrors.length > 0) failed = true;
     const remainingLimit = Math.max(0, errorLimit - errors.length);
     errors.push(...newErrors.slice(0, remainingLimit));
   };
-  const result = (): ValidationResult => ({ isValid: !failed, errors });
+  const result = (): ValidationResult => ({ ...validationResult(errors), isValid: !failed });
 
   // Non-string input cannot be validated any further. Report it (with any
   // invalid options) and stop, whatever the error limit: every later step
@@ -101,9 +101,9 @@ export async function runValidation(
   if (exceedsMaxLength(password, options.maxLength)) {
     addErrors(validateOptions(options));
     addErrors([
-      `Password must not exceed ${effectiveMaxLength(
+      issue("TOO_LONG", `Password must not exceed ${effectiveMaxLength(
         options.maxLength
-      )} characters.`,
+      )} characters.`),
     ]);
     return result();
   }
@@ -131,15 +131,14 @@ export async function runValidation(
   // already reported by validateInput; the result is invalid either way.
   if (Array.isArray(options.blocklist) && isValidBlocklist(options.blocklist)) {
     // Options were validated above; matchBlocklist still falls back to exact
-    // matching for any unusable tolerance and never calls a non-function.
+    // matching for any unusable tolerance.
     const blocklistResult = matchBlocklist(password, options.blocklist, {
       trimWhitespace: options.trimWhitespace,
       matchingSensitivity: options.matchingSensitivity,
       maxEditDistance: options.maxEditDistance,
-      customDistanceCalculator: options.customDistanceCalculator,
       errorLimit: errorLimit - errors.length, // Adjust error limit based on current errors
     });
-    addErrors(blocklistResult.errors);
+    addErrors(blocklistResult);
     if (errors.length >= errorLimit) {
       return result();
     }
@@ -162,7 +161,7 @@ export async function runValidation(
           timeoutMs
         )
       : await hibpValidatorForInput(password, originalPassword, timeoutMs);
-    addErrors(hibpResult.errors);
+    addErrors(issuesFrom(hibpResult));
   }
 
   return result();

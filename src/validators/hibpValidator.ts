@@ -1,4 +1,4 @@
-// src\validators\hibpValidator.ts
+import { issue, issuesFrom, validationResult } from "../validationResult";
 
 import { ValidationResult } from "../types";
 const API_URL = "https://api.pwnedpasswords.com/range/";
@@ -78,6 +78,7 @@ export function isSuffixInRange(body: string, suffix: string): boolean {
  * const result = await hibpValidator("password123");
  * // Returns: {
  * //   isValid: false,
+ * //   errorCodes: ["COMPROMISED"],
  * //   errors: ["Password has been compromised in a data breach."]
  * // }
  * ```
@@ -86,7 +87,7 @@ export function isSuffixInRange(body: string, suffix: string): boolean {
  * Check a secure password
  * ```typescript
  * const result = await hibpValidator("MyV3ry$ecur3P@ssw0rd!");
- * // Returns: { isValid: true, errors: [] }
+ * // Returns: { isValid: true, errorCodes: [], errors: [] }
  * ```
  *
  * @example
@@ -96,6 +97,7 @@ export function isSuffixInRange(body: string, suffix: string): boolean {
  * const result = await hibpValidator("anypassword");
  * // May return: {
  * //   isValid: false,
+ * //   errorCodes: ["HIBP_UNAVAILABLE"],
  * //   errors: ["Unable to verify password against breach database. Please try again later."]
  * // }
  * ```
@@ -151,20 +153,12 @@ export async function hibpValidator(
     pending.catch(() => {}); // a late failure after the deadline is not unhandled
     const found = await Promise.race([pending, deadline]);
 
-    return found
-      ? {
-          isValid: false,
-          errors: ["Password has been compromised in a data breach."],
-        }
-      : { isValid: true, errors: [] };
+    return validationResult(found ? [issue("COMPROMISED", "Password has been compromised in a data breach.")] : []);
   } catch (_error) {
     // Return a validation error instead of throwing to prevent application crashes.
     // Covers network failures, error statuses, unusable response bodies and
     // the deadline alike.
-    return {
-      isValid: false,
-      errors: ["Unable to verify password against breach database. Please try again later."],
-    };
+    return validationResult([issue("HIBP_UNAVAILABLE", "Unable to verify password against breach database. Please try again later.")]);
   } finally {
     clearTimeout(timer);
   }
@@ -194,8 +188,8 @@ export async function hibpValidatorForInput(
     hibpValidator(password, timeoutMs),
     hibpValidator(originalPassword, timeoutMs),
   ]);
-  const errors = [...new Set(results.flatMap((result) => result.errors))];
-  return { isValid: errors.length === 0, errors };
+  const issues = results.flatMap(issuesFrom);
+  return validationResult([...new Map(issues.map(item => [item.code, item])).values()]);
 }
 
 /**

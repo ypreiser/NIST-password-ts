@@ -44,6 +44,7 @@ describe("validatePassword hardening", () => {
       const result = await validatePassword("       a       ", { hibpCheck: false });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_SHORT"],
         errors: ["Password must be at least 15 characters."],
       });
     });
@@ -57,6 +58,7 @@ describe("validatePassword hardening", () => {
       });
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_LONG"],
         errors: ["Password must not exceed 8 characters."],
       });
     });
@@ -67,7 +69,7 @@ describe("validatePassword hardening", () => {
         maxLength: 14,
         hibpCheck: false,
       });
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should keep inner whitespace", async () => {
@@ -76,7 +78,7 @@ describe("validatePassword hardening", () => {
         maxLength: 25,
         hibpCheck: false,
       });
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
     });
 
     it("should reject a credential whose untrimmed form is the breached one", async () => {
@@ -89,6 +91,7 @@ describe("validatePassword hardening", () => {
 
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["COMPROMISED"],
         errors: ["Password has been compromised in a data breach."],
       });
     });
@@ -126,6 +129,7 @@ describe("validatePassword hardening", () => {
 
       expect(await pending).toEqual({
         isValid: false,
+        errorCodes: ["COMPROMISED"],
         errors: ["Password has been compromised in a data breach."],
       });
       expect(global.fetch).toHaveBeenCalledTimes(2);
@@ -138,6 +142,7 @@ describe("validatePassword hardening", () => {
 
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["COMPROMISED"],
         errors: ["Password has been compromised in a data breach."],
       });
       expect(global.fetch).toHaveBeenCalledWith(`${HIBP_RANGE_URL}5BAA6`, expect.anything());
@@ -149,7 +154,7 @@ describe("validatePassword hardening", () => {
 
       const result = await validatePassword(padded, options);
 
-      expect(result).toEqual({ isValid: true, errors: [] });
+      expect(result).toEqual({ isValid: true, errorCodes: [], errors: [] });
       const paddedSha1 = await generateSHA1(padded);
       expect(global.fetch).toHaveBeenCalledWith(
         `${HIBP_RANGE_URL}${paddedSha1.substring(0, 5)}`,
@@ -159,7 +164,7 @@ describe("validatePassword hardening", () => {
 
     it("should still reject a whitespace-only password", async () => {
       const result = await validatePassword("     ", { hibpCheck: false, errorLimit: 1 });
-      expect(result).toEqual({ isValid: false, errors: ["Password cannot be empty."] });
+      expect(result).toEqual({ isValid: false, errorCodes: ["EMPTY_PASSWORD"], errors: ["Password cannot be empty."] });
     });
   });
 
@@ -173,6 +178,7 @@ describe("validatePassword hardening", () => {
 
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_LONG"],
         errors: ["Password must not exceed 16 characters."],
       });
       expect(global.fetch).not.toHaveBeenCalled();
@@ -199,6 +205,7 @@ describe("validatePassword hardening", () => {
 
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_LONG"],
         errors: ["Password must not exceed 100000 characters."],
       });
       expect(digest).not.toHaveBeenCalled();
@@ -223,6 +230,7 @@ describe("validatePassword hardening", () => {
       // Only the size error: the input was not inspected any further
       expect(result).toEqual({
         isValid: false,
+        errorCodes: ["TOO_LONG"],
         errors: ["Password must not exceed 100000 characters."],
       });
       expect(trimCalls).toBe(0);
@@ -304,8 +312,8 @@ describe("validatePassword hardening", () => {
       const safe = validatePassword("Xq9!unbreached-long-phrase", options);
       await vi.advanceTimersByTimeAsync(60);
 
-      expect(await breached).toEqual({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] });
-      expect(await safe).toEqual({ isValid: true, errors: [] });
+      expect(await breached).toEqual({ isValid: false, errorCodes: ["HIBP_SUPERSEDED"], errors: [HIBP_SUPERSEDED_ERROR] });
+      expect(await safe).toEqual({ isValid: true, errorCodes: [], errors: [] });
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
@@ -321,6 +329,7 @@ describe("validatePassword hardening", () => {
       expect((await safe).isValid).toBe(false);
       expect(await breached).toEqual({
         isValid: false,
+        errorCodes: ["COMPROMISED"],
         errors: ["Password has been compromised in a data breach."],
       });
     });
@@ -334,7 +343,7 @@ describe("validatePassword hardening", () => {
       expect(short.errors).toEqual(["Password must be at least 15 characters."]);
 
       const valid = await runValidation("Xq9!unbreached-long-phrase");
-      expect(valid).toEqual({ isValid: true, errors: [] });
+      expect(valid).toEqual({ isValid: true, errorCodes: [], errors: [] });
       expect(global.fetch).toHaveBeenCalled();
     });
 

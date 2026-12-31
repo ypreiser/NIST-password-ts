@@ -1,4 +1,4 @@
-// src/validators/debouncedHibpValidator.ts
+import { issue, validationResult } from "../validationResult";
 
 import {
   hibpValidatorForInput,
@@ -51,7 +51,7 @@ function getDebouncer(delayMs: number, cache: HibpDebouncerCache): DebouncedHibp
   const debouncer: DebouncedHibp = createDebouncer(
     hibpValidatorForInput,
     delayMs,
-    () => ({ isValid: false, errors: [HIBP_SUPERSEDED_ERROR] }),
+    () => validationResult([issue("HIBP_SUPERSEDED", HIBP_SUPERSEDED_ERROR)]),
     // Once its timer has fired the debouncer holds no waiting call: drop it,
     // so a cache sees one entry per delay that is in use, not one per delay
     // ever used. A later call with the same delay starts a fresh debouncer.
