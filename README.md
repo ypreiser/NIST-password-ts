@@ -390,6 +390,28 @@ async function onSubmit(value: string) {
 }
 ```
 
+#### **When the breach service is unavailable**
+
+A password that could not be checked is never reported as valid. If the lookup fails or times out, `isValid` is `false` and the result has a `BREACH_CHECK_UNAVAILABLE` issue. A server that trusts `isValid` therefore rejects sign-ups and password changes while the service is unreachable.
+
+That is the safe default. If you prefer to keep accepting passwords during an outage, decide it in your own code, where the decision is visible:
+
+```typescript
+const result = await validatePassword(password);
+
+const onlyBreachCheckFailed =
+  !result.isValid &&
+  result.issues.every((issue) => issue.code === "BREACH_CHECK_UNAVAILABLE");
+
+if (onlyBreachCheckFailed) {
+  // Length and blocklist checks passed; only the breach lookup could not run.
+  // Accept the password, record that the check is pending, and run it again
+  // later (for example at the next sign-in).
+}
+```
+
+If you accept a password this way, do run the check again later. Otherwise an outage is a window in which breached passwords are accepted for good.
+
 #### **HIBP Debouncing (`hibpDebounceMs`)**
 
 `hibpDebounceMs` delays the lookup until calls have stopped for the given time:
