@@ -39,7 +39,7 @@ import { createValidator, hibp } from "nist-password-validator";
 const validator = createValidator({
   minLength: 15,
   maxLength: 1024,
-  commonPasswords: topPasswords,          // whole-password comparison
+  blockedPasswords: topPasswords,          // whole-password comparison
   forbiddenTerms: ["acme", "acme corp"],  // substring comparison
   fuzzyMatching: false,
   breachCheck: hibp(),
@@ -52,7 +52,7 @@ type ValidatorOptions = {
   maxLength?: number;                 // default 1024
   trimWhitespace?: boolean;           // default true
   unicodeNormalization?: "NFC" | "NFKC" | "NFKD" | false; // default "NFC"
-  commonPasswords?: Iterable<string>; // default none
+  blockedPasswords?: Iterable<string>; // default none
   forbiddenTerms?: readonly string[]; // default none
   fuzzyMatching?: boolean | FuzzyOptions; // default false
   breachCheck?: BreachChecker | false;    // default hibp()
@@ -80,7 +80,7 @@ Configuration rules:
 |---|---|
 | `minLength` | Integer, at least 1 |
 | `maxLength` | Finite integer, at least `minLength` |
-| `commonPasswords` | Iterable of strings. Empty entries are ignored |
+| `blockedPasswords` | Iterable of strings. Empty entries are ignored |
 | `forbiddenTerms` | Array of strings, each at least 3 characters after normalization |
 | `fuzzyMatching.sensitivity` | Number greater than 0, at most 1 |
 | `fuzzyMatching.maxEdits` | Integer, at least 1 |
@@ -90,7 +90,7 @@ Configuration rules:
 
 The validator is immutable. There is no `updateConfig` and no per-call option override; create another validator for another policy. The lists are normalized and indexed once, at creation.
 
-The package ships no password list. `commonPasswords` is supplied by the caller.
+The package ships no password list. `blockedPasswords` is supplied by the caller.
 
 ## Validator methods
 
@@ -107,7 +107,7 @@ type ValidateContext = CheckContext & { signal?: AbortSignal };
 
 ### `check`: local rules, synchronous
 
-Runs length, `commonPasswords` and `forbiddenTerms`. It never touches the network and its status is never `"indeterminate"`. Use it for feedback while the user types.
+Runs length, `blockedPasswords` and `forbiddenTerms`. It never touches the network and its status is never `"indeterminate"`. Use it for feedback while the user types.
 
 ### `validate`: local rules, then the breach check
 
@@ -173,7 +173,7 @@ type ValidationError =
   | { code: "EMPTY"; message: string }
   | { code: "TOO_SHORT"; min: number; message: string }
   | { code: "TOO_LONG"; max: number; message: string }
-  | { code: "COMMON_PASSWORD"; message: string }
+  | { code: "BLOCKED_PASSWORD"; message: string }
   | { code: "FORBIDDEN_TERM"; term: string; message: string }
   | { code: "BREACHED"; message: string }
   | { code: "BREACH_CHECK_UNAVAILABLE"; reason: "timeout" | "error"; message: string };
@@ -198,7 +198,7 @@ type ValidationErrorCode = ValidationError["code"];
 1. A password that is not a string gives `INVALID_TYPE` alone.
 2. Input longer than `maxLength` code points before normalization gives `TOO_LONG` alone. It is never normalized, scanned or hashed.
 3. The password is normalized. An empty result gives `EMPTY` alone.
-4. Length, `commonPasswords` and `forbiddenTerms` all run, and every failure is reported: `TOO_SHORT` or `TOO_LONG`, then `COMMON_PASSWORD`, then one `FORBIDDEN_TERM` per matched term in configuration order followed by per-call order.
+4. Length, `blockedPasswords` and `forbiddenTerms` all run, and every failure is reported: `TOO_SHORT` or `TOO_LONG`, then `BLOCKED_PASSWORD`, then one `FORBIDDEN_TERM` per matched term in configuration order followed by per-call order.
 5. `validate` only: with no failure so far, the breach check runs and may add `BREACHED` or `BREACH_CHECK_UNAVAILABLE`.
 
 There is no `errorLimit`. The local rules are cheap and bounded by `maxLength`, and the only expensive step is skipped after a local rejection.
@@ -216,8 +216,8 @@ There is no `errorLimit`. The local rules are cheap and bounded by `maxLength`, 
 ## Matching rules
 
 - **Length** is counted in Unicode code points of the normalized password.
-- **List comparisons** (`commonPasswords`, `forbiddenTerms`) use a matching form of the password and of each entry: NFKC, then case folding. This is internal to matching and independent of `unicodeNormalization`, so a full-width or ligature spelling of a listed word still matches. It never affects the length count, the breach check or what `normalize` returns.
-- **`commonPasswords`** compares the whole normalized password with each entry, ignoring case. This is the comparison SP 800-63B-4 specifies.
+- **List comparisons** (`blockedPasswords`, `forbiddenTerms`) use a matching form of the password and of each entry: NFKC, then case folding. This is internal to matching and independent of `unicodeNormalization`, so a full-width or ligature spelling of a listed word still matches. It never affects the length count, the breach check or what `normalize` returns.
+- **`blockedPasswords`** compares the whole normalized password with each entry, ignoring case. This is the comparison SP 800-63B-4 specifies.
 - **`forbiddenTerms`** rejects a password that contains a term, ignoring case. This is a stricter policy than NIST specifies and rejects passwords NIST would accept.
 - **`fuzzyMatching`** applies to `forbiddenTerms` only. A term matches when some substring of the password is within the allowed number of edits (insertions, deletions, substitutions). The allowance is `min(floor(termLength * sensitivity), maxEdits)`; when that is 0, the term is matched exactly. `true` means the defaults.
 
@@ -266,7 +266,7 @@ For character counters in a UI. It counts the string as given; pass `validator.n
 | `validator.updateConfig(...)`, per-call options | Create another validator |
 | `errors: string[]` | `errors: { code, message, ... }[]` |
 | Invalid options reported in `errors` | `createValidator` throws |
-| `blocklist` | `forbiddenTerms` (substring), or `commonPasswords` (whole password) |
+| `blocklist` | `forbiddenTerms` (substring), or `blockedPasswords` (whole password) |
 | Fuzzy matching on by default | `fuzzyMatching: true` to keep it |
 | `matchingSensitivity`, `maxEditDistance` | `fuzzyMatching: { sensitivity, maxEdits }` |
 | `customDistanceCalculator` | Removed |
